@@ -1351,6 +1351,13 @@
         return status === 'Новое' || !status ? 'Новая' : status;
     }
 
+    function renderSeparationStatus(pill, status) {
+        const label = mobileSeparationStatus(status);
+        const tones = { 'Новая': 'new', 'В работе': 'working', 'Отклонено': 'rejected', 'Отправлено на снятие': 'sent' };
+        pill.textContent = label;
+        pill.dataset.tone = tones[label] || '';
+    }
+
     function renderSeparations() {
         const list = document.getElementById('separationsList');
         if (!list) return;
@@ -1384,7 +1391,7 @@
             title.textContent = 'Исполнитель ID ' + item.executorEmployeeId;
             const status = document.createElement('span');
             status.className = 'separation-status';
-            status.textContent = mobileSeparationStatus(item.status);
+            renderSeparationStatus(status, item.status);
             const meta = document.createElement('small');
             meta.textContent = formatSeparationDate(item.separationDate) + ' · ' + formatRoubles(item.writeoffAmount);
             row.append(title, status, meta);
@@ -1459,7 +1466,7 @@
         const status = document.getElementById('separationDetailStatus');
         const list = document.getElementById('separationDetailList');
         const comment = document.getElementById('separationReviewComment');
-        if (status) status.textContent = mobileSeparationStatus(item.status);
+        if (status) renderSeparationStatus(status, item.status);
         if (comment) {
             const text = item.status === 'Отклонено' ? item.reviewComment || '' : '';
             comment.hidden = !text;

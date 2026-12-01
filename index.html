@@ -817,7 +817,11 @@
     .separation-row:active { transform: scale(.985); background: #f3f0ff; }
     .separation-row strong { min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .separation-row small { grid-column: 1 / -1; color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
-    .separation-status { align-self: start; padding: 5px 8px; border-radius: 999px; background: #fff3bf; color: #8a6400; font-size: 11px; font-weight: 850; white-space: nowrap; }
+    .separation-status { align-self: start; padding: 5px 8px; border-radius: 999px; background: #edeaf4; color: #514966; font-size: 11px; font-weight: 850; white-space: nowrap; transition: background-color .24s ease, color .24s ease; }
+    .separation-status[data-tone="new"] { background: #dbeafe; color: #1e40af; }
+    .separation-status[data-tone="working"] { background: #fef3c7; color: #854d0e; }
+    .separation-status[data-tone="rejected"] { background: #fee2e2; color: #991b1b; }
+    .separation-status[data-tone="sent"] { background: #dcfce7; color: #166534; }
     .separation-detail-card { text-align: left; }
     .separation-detail-card h1 { text-align: left; }
     #screenSeparationDetail .separation-detail-card { overflow-y: auto; overscroll-behavior: contain; }
@@ -889,6 +893,7 @@
         .screen.is-active > *:not(.area-pill):not(.shift-header):not(.back-btn):not(.shift-counter) {
             transition: none;
         }
+        .separation-status { transition: none; }
         .violators-loading,
         .violators-loader-area,
         .violators-loader-line,
@@ -1098,7 +1103,7 @@
     <div class="screen-card separation-detail-card">
         <div class="placeholder-icon" aria-hidden="true">✂️</div>
         <h1>Заявка на проверку</h1>
-        <span id="separationDetailStatus" class="separation-status separation-detail-status">Новая</span>
+        <span id="separationDetailStatus" class="separation-status separation-detail-status" data-tone="new">Новая</span>
         <dl id="separationDetailList" class="separation-detail-list"></dl>
         <div id="separationReviewComment" class="separation-review-comment" hidden><strong>Причина отклонения</strong><p></p></div>
     </div>
@@ -1380,6 +1385,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261201-ko"></script>
+<script src="intake.js?v=20261201-ko-colors"></script>
 </body>
 </html>
