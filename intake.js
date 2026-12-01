@@ -50,7 +50,7 @@
     const MOBILE_INVENTORY_ACCESS = 'mobile_inventory';
     const MOBILE_SEPARATIONS_ACCESS = 'mobile_separations';
     const SEPARATION_WRITEOFF_THRESHOLD = 3000;
-    const SEPARATION_WRITEOFF_WARNING = 'Рассматриваются списания только более 3000 рублей.';
+    const SEPARATION_WRITEOFF_WARNING = 'Рассматриваются списания от 3000 рублей.';
     const MOBILE_SCREEN_ACCESS = {
         screenEntryType: MOBILE_PROBLEM_ITEM_ACCESS,
         screenItemType: MOBILE_PROBLEM_ITEM_ACCESS,
@@ -832,7 +832,7 @@
     document.getElementById('submitSeparationBtn').addEventListener('click', () => { void submitSeparationRequest(); });
     document.getElementById('separationAmountInput').addEventListener('input', (event) => {
         const amount = readSeparationWriteoffAmount(event.currentTarget);
-        const tooLow = Number.isFinite(amount) && amount <= SEPARATION_WRITEOFF_THRESHOLD;
+        const tooLow = Number.isFinite(amount) && amount < SEPARATION_WRITEOFF_THRESHOLD;
         if (tooLow) {
             setSeparationFormMessage(SEPARATION_WRITEOFF_WARNING, true);
         } else if (document.getElementById('separationFormMsg').textContent === SEPARATION_WRITEOFF_WARNING) {
@@ -1338,8 +1338,7 @@
 
     function readSeparationWriteoffAmount(input) {
         const raw = String(input?.value || '').trim().replace(',', '.');
-        const amount = raw ? Number(raw) : NaN;
-        return Math.round(amount * 100) / 100;
+        return raw ? Number(raw) : NaN;
     }
 
     function renderSeparations() {
@@ -1458,7 +1457,7 @@
         const executorId = String(idInput?.value || '').trim();
         const separationDate = String(dateInput?.value || '').trim();
         const writeoffAmount = readSeparationWriteoffAmount(amountInput);
-        if (Number.isFinite(writeoffAmount) && writeoffAmount <= SEPARATION_WRITEOFF_THRESHOLD) {
+        if (Number.isFinite(writeoffAmount) && writeoffAmount < SEPARATION_WRITEOFF_THRESHOLD) {
             setSeparationFormMessage(SEPARATION_WRITEOFF_WARNING, true);
             return;
         }
@@ -1489,7 +1488,7 @@
                     requester_full_name: state.fullName || null,
                     executor_employee_id: executorId,
                     separation_date: separationDate,
-                    writeoff_amount: writeoffAmount,
+                    writeoff_amount: Math.round(writeoffAmount * 100) / 100,
                 });
             if (error) throw error;
             await loadSeparationRequests(true);
