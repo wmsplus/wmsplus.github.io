@@ -785,7 +785,7 @@
             showScreen(state.pendingScreen);
             if (state.pendingScreen === 'screenInventory') startInventoryModule();
             if (state.pendingScreen === 'screenViolations') void loadWeeklyViolators(true);
-            if (state.pendingScreen === 'screenSeparations') void loadSeparationRequests(true);
+            if (['screenSeparations', 'screenSeparationDetail'].includes(state.pendingScreen)) void loadSeparationRequests(true);
             if (state.pendingScreen === 'screenNotificationInbox') void loadNotifications();
         }
     }
@@ -830,6 +830,11 @@
     document.getElementById('backFromSeparationFormBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
     document.getElementById('backFromSeparationDetailBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
     document.getElementById('submitSeparationBtn').addEventListener('click', () => { void submitSeparationRequest(); });
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && document.querySelector('#screenSeparations.is-active, #screenSeparationDetail.is-active')) {
+            void loadSeparationRequests(true);
+        }
+    });
     document.getElementById('separationAmountInput').addEventListener('input', (event) => {
         const amount = readSeparationWriteoffAmount(event.currentTarget);
         const tooLow = Number.isFinite(amount) && amount < SEPARATION_WRITEOFF_THRESHOLD;
@@ -1341,6 +1346,11 @@
         return raw ? Number(raw) : NaN;
     }
 
+    function mobileSeparationStatus(status) {
+        if (status === 'ШК получен' || status === 'Требуется перенос') return 'В работе';
+        return status === 'Новое' || !status ? 'Новая' : status;
+    }
+
     function renderSeparations() {
         const list = document.getElementById('separationsList');
         if (!list) return;
@@ -1374,7 +1384,7 @@
             title.textContent = 'Исполнитель ID ' + item.executorEmployeeId;
             const status = document.createElement('span');
             status.className = 'separation-status';
-            status.textContent = item.status || 'Новое';
+            status.textContent = mobileSeparationStatus(item.status);
             const meta = document.createElement('small');
             meta.textContent = formatSeparationDate(item.separationDate) + ' · ' + formatRoubles(item.writeoffAmount);
             row.append(title, status, meta);
@@ -1384,31 +1394,46 @@
     }
 
     async function loadSeparationRequests(force) {
-        if (!state.user?.authUid || (state.separations.loading && !force)) return;
-        state.separations.loading = true;
-        state.separations.error = '';
+        const owner = state.user?.authUid;
+        const separations = state.separations;
+        if (!owner || (separations.loading && !force)) return;
+        const loadToken = separations.loadToken = (separations.loadToken || 0) + 1;
+        const isCurrent = () => state.separations === separations && separations.loadToken === loadToken && state.user?.authUid === owner;
+        separations.loading = true;
+        separations.error = '';
         renderSeparations();
         try {
             const { data, error } = await supabaseClient
                 .from('wms_mobile_separation_requests')
-                .select('id,executor_employee_id,separation_date,writeoff_amount,status,created_at')
+                .select('id,executor_employee_id,separation_date,writeoff_amount,status,review_comment,created_at')
+                .eq('auth_uid', owner)
                 .order('created_at', { ascending: false })
                 .limit(100);
+            if (!isCurrent()) return;
             if (error) throw error;
-            state.separations.items = (data || []).map((item) => ({
+            separations.items = (data || []).map((item) => ({
                 id: item.id,
                 executorEmployeeId: String(item.executor_employee_id || '').trim(),
                 separationDate: item.separation_date,
                 writeoffAmount: Number(item.writeoff_amount) || 0,
-                status: String(item.status || '').trim() || 'Новое',
+                status: String(item.status || '').trim(),
+                reviewComment: item.review_comment,
                 createdAt: item.created_at,
             }));
+            const selected = separations.items.find((item) => item.id === separations.selected?.id);
+            if (selected) {
+                separations.selected = selected;
+                renderSeparationDetail(selected);
+            }
         } catch (error) {
+            if (!isCurrent()) return;
             console.warn('separation requests load failed:', error);
-            state.separations.error = 'Не удалось загрузить заявки. Попробуйте ещё раз.';
+            separations.error = 'Не удалось загрузить заявки. Попробуйте ещё раз.';
         } finally {
-            state.separations.loading = false;
-            renderSeparations();
+            if (isCurrent()) {
+                separations.loading = false;
+                renderSeparations();
+            }
         }
     }
 
@@ -1426,9 +1451,20 @@
     function openSeparationDetail(item) {
         if (!item) return;
         state.separations.selected = item;
+        renderSeparationDetail(item);
+        openProtectedScreen('screenSeparationDetail');
+    }
+
+    function renderSeparationDetail(item) {
         const status = document.getElementById('separationDetailStatus');
         const list = document.getElementById('separationDetailList');
-        if (status) status.textContent = item.status || 'Новое';
+        const comment = document.getElementById('separationReviewComment');
+        if (status) status.textContent = mobileSeparationStatus(item.status);
+        if (comment) {
+            const text = item.status === 'Отклонено' ? item.reviewComment || '' : '';
+            comment.hidden = !text;
+            comment.querySelector('p').textContent = text;
+        }
         if (list) {
             list.replaceChildren();
             [
@@ -1446,7 +1482,6 @@
                 list.appendChild(row);
             });
         }
-        openProtectedScreen('screenSeparationDetail');
     }
 
     async function submitSeparationRequest() {

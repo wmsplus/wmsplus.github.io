@@ -820,6 +820,9 @@
     .separation-status { align-self: start; padding: 5px 8px; border-radius: 999px; background: #fff3bf; color: #8a6400; font-size: 11px; font-weight: 850; white-space: nowrap; }
     .separation-detail-card { text-align: left; }
     .separation-detail-card h1 { text-align: left; }
+    #screenSeparationDetail .separation-detail-card { overflow-y: auto; overscroll-behavior: contain; }
+    .separation-review-comment { margin-top: 12px; padding: 12px; border-radius: 12px; background: #f8f7fd; }
+    .separation-review-comment p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     #screenSeparationForm .auth-fields { grid-template-columns: minmax(0, 1fr); }
     #separationDateInput {
         -webkit-appearance: none;
@@ -1095,8 +1098,9 @@
     <div class="screen-card separation-detail-card">
         <div class="placeholder-icon" aria-hidden="true">✂️</div>
         <h1>Заявка на проверку</h1>
-        <span id="separationDetailStatus" class="separation-status separation-detail-status">Новое</span>
+        <span id="separationDetailStatus" class="separation-status separation-detail-status">Новая</span>
         <dl id="separationDetailList" class="separation-detail-list"></dl>
+        <div id="separationReviewComment" class="separation-review-comment" hidden><strong>Причина отклонения</strong><p></p></div>
     </div>
 </section>
 
@@ -1376,6 +1380,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js"></script>
+<script src="intake.js?v=20261201-ko"></script>
 </body>
 </html>
