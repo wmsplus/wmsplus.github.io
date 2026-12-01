@@ -49,6 +49,8 @@
     const MOBILE_PASSES_ACCESS = 'mobile_passes';
     const MOBILE_INVENTORY_ACCESS = 'mobile_inventory';
     const MOBILE_SEPARATIONS_ACCESS = 'mobile_separations';
+    const SEPARATION_WRITEOFF_THRESHOLD = 3000;
+    const SEPARATION_WRITEOFF_WARNING = 'Рассматриваются списания только более 3000 рублей.';
     const MOBILE_SCREEN_ACCESS = {
         screenEntryType: MOBILE_PROBLEM_ITEM_ACCESS,
         screenItemType: MOBILE_PROBLEM_ITEM_ACCESS,
@@ -828,6 +830,15 @@
     document.getElementById('backFromSeparationFormBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
     document.getElementById('backFromSeparationDetailBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
     document.getElementById('submitSeparationBtn').addEventListener('click', () => { void submitSeparationRequest(); });
+    document.getElementById('separationAmountInput').addEventListener('input', (event) => {
+        const amount = readSeparationWriteoffAmount(event.currentTarget);
+        const tooLow = Number.isFinite(amount) && amount <= SEPARATION_WRITEOFF_THRESHOLD;
+        if (tooLow) {
+            setSeparationFormMessage(SEPARATION_WRITEOFF_WARNING, true);
+        } else if (document.getElementById('separationFormMsg').textContent === SEPARATION_WRITEOFF_WARNING) {
+            setSeparationFormMessage('');
+        }
+    });
     document.getElementById('openPinnedEmployeesBtn').addEventListener('click', () => openProtectedScreen('screenPinnedEmployees'));
     document.getElementById('backFromPinnedEmployeesBtn').addEventListener('click', () => openProtectedScreen('screenViolations'));
     document.getElementById('pushSetupBtn').addEventListener('click', () => { void enableOrTestPush(); });
@@ -1325,6 +1336,12 @@
         messageNode.classList.toggle('is-error', Boolean(isError));
     }
 
+    function readSeparationWriteoffAmount(input) {
+        const raw = String(input?.value || '').trim().replace(',', '.');
+        const amount = raw ? Number(raw) : NaN;
+        return Math.round(amount * 100) / 100;
+    }
+
     function renderSeparations() {
         const list = document.getElementById('separationsList');
         if (!list) return;
@@ -1440,7 +1457,11 @@
         const submitButton = document.getElementById('submitSeparationBtn');
         const executorId = String(idInput?.value || '').trim();
         const separationDate = String(dateInput?.value || '').trim();
-        const writeoffAmount = Number(String(amountInput?.value || '').replace(',', '.'));
+        const writeoffAmount = readSeparationWriteoffAmount(amountInput);
+        if (Number.isFinite(writeoffAmount) && writeoffAmount <= SEPARATION_WRITEOFF_THRESHOLD) {
+            setSeparationFormMessage(SEPARATION_WRITEOFF_WARNING, true);
+            return;
+        }
         if (!/^\d+$/.test(executorId)) {
             setSeparationFormMessage('Укажите числовой ID исполнителя.', true);
             return;
@@ -1449,7 +1470,7 @@
             setSeparationFormMessage('Выберите дату разделения.', true);
             return;
         }
-        if (!Number.isFinite(writeoffAmount) || writeoffAmount < 0) {
+        if (!Number.isFinite(writeoffAmount)) {
             setSeparationFormMessage('Укажите сумму списания.', true);
             return;
         }
@@ -1468,7 +1489,7 @@
                     requester_full_name: state.fullName || null,
                     executor_employee_id: executorId,
                     separation_date: separationDate,
-                    writeoff_amount: Math.round(writeoffAmount * 100) / 100,
+                    writeoff_amount: writeoffAmount,
                 });
             if (error) throw error;
             await loadSeparationRequests(true);
