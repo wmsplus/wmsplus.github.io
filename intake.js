@@ -49,6 +49,7 @@
     const MOBILE_PASSES_ACCESS = 'mobile_passes';
     const MOBILE_INVENTORY_ACCESS = 'mobile_inventory';
     const MOBILE_SEPARATIONS_ACCESS = 'mobile_separations';
+    const MOBILE_OPRR_ACCESS = 'mobile_oprr';
     const SEPARATION_WRITEOFF_THRESHOLD = 3000;
     const SEPARATION_WRITEOFF_WARNING = 'Рассматриваются списания от 3000 рублей.';
     const MOBILE_SCREEN_ACCESS = {
@@ -76,6 +77,9 @@
         screenSeparations: MOBILE_SEPARATIONS_ACCESS,
         screenSeparationForm: MOBILE_SEPARATIONS_ACCESS,
         screenSeparationDetail: MOBILE_SEPARATIONS_ACCESS,
+        screenOprr: MOBILE_OPRR_ACCESS,
+        screenOprrMovement: MOBILE_OPRR_ACCESS,
+        screenOprrDay: MOBILE_OPRR_ACCESS,
     };
 
     const screens = Array.from(document.querySelectorAll('.screen'));
@@ -220,6 +224,7 @@
         pendingScreen: 'screenHome',
         notificationReturnScreen: 'screenHome',
         notifications: [],
+        oprrSelectedDay: null,
         violations: {
             loading: false,
             error: '',
@@ -605,6 +610,7 @@
         state.noShkFixationLocked = false;
         state.pinnedEmployees = [];
         state.notifications = [];
+        state.oprrSelectedDay = null;
         state.separations = { loading: false, error: '', items: [], selected: null };
     }
 
@@ -619,6 +625,7 @@
         if (passes) passes.hidden = !hasMobileFeatureAccess(MOBILE_PASSES_ACCESS);
         if (inventory) inventory.hidden = !hasMobileFeatureAccess(MOBILE_INVENTORY_ACCESS);
         if (separations) separations.hidden = !hasMobileFeatureAccess(MOBILE_SEPARATIONS_ACCESS);
+        document.getElementById('openOprrBtn').hidden = !hasMobileFeatureAccess(MOBILE_OPRR_ACCESS);
         if (violationsTab) violationsTab.hidden = !hasMobileFeatureAccess(MOBILE_VIOLATIONS_ACCESS);
         if (tabbar) tabbar.classList.toggle('has-violations', Boolean(violationsTab && !violationsTab.hidden));
         const activeScreen = screens.find((screen) => screen.classList.contains('is-active'))?.id || 'screenHome';
@@ -787,6 +794,8 @@
             if (state.pendingScreen === 'screenViolations') void loadWeeklyViolators(true);
             if (['screenSeparations', 'screenSeparationDetail'].includes(state.pendingScreen)) void loadSeparationRequests(true);
             if (state.pendingScreen === 'screenNotificationInbox') void loadNotifications();
+            if (state.pendingScreen === 'screenOprrMovement') void loadOprrMovement();
+            if (state.pendingScreen === 'screenOprrDay') void loadOprrDay();
         }
     }
 
@@ -825,6 +834,11 @@
     document.getElementById('openPassesBtn').addEventListener('click', () => openProtectedScreen('screenPasses'));
     document.getElementById('openInventoryBtn').addEventListener('click', openInventory);
     document.getElementById('openSeparationsBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
+    document.getElementById('openOprrBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
+    document.getElementById('openOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
+    document.getElementById('backFromOprrBtn').addEventListener('click', openHome);
+    document.getElementById('backFromOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
+    document.getElementById('backFromOprrDayBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
     document.getElementById('backFromInventoryBtn').addEventListener('click', openHome);
     document.getElementById('openSeparationFormBtn').addEventListener('click', openSeparationForm);
     document.getElementById('backFromSeparationFormBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
@@ -1316,6 +1330,134 @@
             state.notifications = [];
             renderNotifications();
         }
+    }
+
+    function oprrLast30Days(now = new Date()) {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+        }).formatToParts(now);
+        const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+        const midnight = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day));
+        return Array.from({ length: 30 }, (_, index) =>
+            new Date(midnight - index * 86400000).toISOString().slice(0, 10));
+    }
+
+    let oprrRequestId = 0;
+
+    async function loadOprrMovement() {
+        const requestId = ++oprrRequestId;
+        const authUid = state.user?.authUid;
+        const list = document.getElementById('oprrMovementDays');
+        const status = document.getElementById('oprrMovementStatus');
+        list.replaceChildren();
+        status.textContent = 'Загружаем движение ТС…';
+        const days = oprrLast30Days();
+        const { data, error } = await supabaseClient.from('wms_oprr_movement_days')
+            .select('movement_date,operation_count,synced_at')
+            .gte('movement_date', days[days.length - 1])
+            .lte('movement_date', days[0]);
+        if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrMovement') return;
+        if (error) {
+            status.textContent = 'Не удалось загрузить движение ТС.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'secondary-btn';
+            retry.textContent = 'Повторить';
+            retry.addEventListener('click', () => { void loadOprrMovement(); });
+            list.appendChild(retry);
+            return;
+        }
+        const counts = new Map(data.map(row => [row.movement_date, row.operation_count]));
+        if (data.length) {
+            const lastSync = data.map(row => row.synced_at).sort().at(-1);
+            const time = new Intl.DateTimeFormat('ru-RU', {
+                timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+            }).format(new Date(lastSync));
+            status.textContent = 'Последние 30 дней · обновлено ' + time;
+        } else {
+            status.textContent = 'Ожидаем первую загрузку из таблицы.';
+        }
+        days.forEach(day => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'separation-row';
+            const label = document.createElement('strong');
+            label.textContent = formatSeparationDate(day);
+            const count = document.createElement('strong');
+            count.className = 'oprr-count';
+            count.textContent = counts.has(day) ? String(counts.get(day)) : '—';
+            button.append(label, count);
+            button.addEventListener('click', () => {
+                state.oprrSelectedDay = day;
+                openProtectedScreen('screenOprrDay');
+            });
+            list.appendChild(button);
+        });
+    }
+
+    async function loadOprrDay() {
+        const day = state.oprrSelectedDay;
+        if (!day) {
+            openProtectedScreen('screenOprrMovement');
+            return;
+        }
+        const requestId = ++oprrRequestId;
+        const authUid = state.user?.authUid;
+        const list = document.getElementById('oprrDayRecords');
+        const status = document.getElementById('oprrDayStatus');
+        list.replaceChildren();
+        document.getElementById('oprrDayTitle').textContent = formatSeparationDate(day);
+        status.textContent = 'Загружаем записи…';
+        const { data, error } = await supabaseClient.from('wms_oprr_movement_days')
+            .select('operation_count,operations')
+            .eq('movement_date', day)
+            .maybeSingle();
+        if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrDay') return;
+        if (error) {
+            status.textContent = 'Не удалось загрузить записи за день.';
+            return;
+        }
+        if (!data) {
+            status.textContent = 'Данные за эту дату ещё не загружены.';
+            return;
+        }
+        status.textContent = data.operation_count ? 'Количество записей — ' + data.operation_count : 'За эту дату записей нет.';
+        data.operations.forEach(record => list.appendChild(renderOprrOperation(record)));
+    }
+
+    function renderOprrOperation(record) {
+        const card = document.createElement('article');
+        card.className = 'oprr-operation';
+        const header = document.createElement('div');
+        header.className = 'oprr-operation-header';
+        const number = document.createElement('strong');
+        number.textContent = record.vehicle_number;
+        header.appendChild(number);
+        if (record.status) {
+            const status = document.createElement('span');
+            status.className = 'separation-status';
+            status.textContent = record.status;
+            header.appendChild(status);
+        }
+        const details = document.createElement('dl');
+        const fields = [
+            ['СЦ', 'site'], ['Доп. направление / отметка', 'route_note'],
+            ['Прибытие', 'arrival'], ['Убытие', 'departure'],
+            ['Ворота', 'gate'], ['Постановка на ворота', 'at_gate'],
+            ['Перевозчик', 'carrier'], ['Пустые ПБ', 'empty_pallets'], ['Комментарий', 'comment'],
+        ];
+        fields.forEach(([label, key]) => {
+            if (!record[key]) return;
+            const field = document.createElement('div');
+            const name = document.createElement('dt');
+            name.textContent = label;
+            const value = document.createElement('dd');
+            value.textContent = record[key];
+            field.append(name, value);
+            details.appendChild(field);
+        });
+        card.append(header, details);
+        return card;
     }
 
     function formatSeparationDate(value) {

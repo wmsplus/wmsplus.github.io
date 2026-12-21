@@ -357,6 +357,7 @@
         max-width: 420px;
         text-align: left;
     }
+    .home-card:has(#openOprrBtn:not([hidden])) { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     .home-bento-heading { margin: 0 0 18px; }
     .home-bento-heading h1 { margin: 0; font-size: clamp(25px, 7vw, 31px); letter-spacing: -.04em; text-align: left; }
     .home-bento-heading p { margin: 5px 0 0; color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
@@ -842,6 +843,30 @@
     .separation-detail-list div { display: flex; justify-content: space-between; gap: 14px; padding: 12px; border-radius: 12px; background: #f8f7fd; }
     .separation-detail-list dt { color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
     .separation-detail-list dd { margin: 0; color: var(--muted); font-size: 14px; font-weight: 850; text-align: right; }
+    #screenOprr, #screenOprrMovement, #screenOprrDay {
+        justify-content: flex-start;
+        padding-top: calc(64px + env(safe-area-inset-top));
+        padding-bottom: calc(82px + env(safe-area-inset-bottom));
+    }
+    .oprr-card { display: flex; flex-direction: column; min-height: 0; }
+    .oprr-card.is-list { height: 100%; }
+    .oprr-card h1 { margin: 0 0 8px; text-align: left; }
+    .oprr-subtitle { margin: 0 0 14px; font-size: 13px; color: rgba(36,32,56,.68); }
+    .oprr-card .primary-btn { margin-top: 6px; }
+    .oprr-count { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .oprr-operation {
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid rgba(36,32,56,.11);
+        border-radius: 15px;
+        background: #faf9ff;
+        overflow-wrap: anywhere;
+    }
+    .oprr-operation-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+    .oprr-operation-header .separation-status { max-width: 60%; white-space: normal; }
+    .oprr-operation dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 10px 0 0; }
+    .oprr-operation dt { font-size: 11px; color: rgba(36,32,56,.68); }
+    .oprr-operation dd { margin: 2px 0 0; font-size: 13px; font-weight: 650; white-space: pre-wrap; }
     .violator-row.is-repeat { border-color: rgba(217,45,62,.38); background: #fff7f7; }
     .violator-row.is-repeat .violator-count { color: #d92d3e; }
     .pinned-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; gap: 8px; }
@@ -1004,6 +1029,11 @@
                 <span><strong>Разделения</strong><small>Заявки на проверку списаний</small></span>
                 <span class="home-bento-passes-arrow" aria-hidden="true">›</span>
             </button>
+            <button id="openOprrBtn" class="home-bento-passes" type="button" hidden>
+                <span class="home-bento-passes-icon" aria-hidden="true">🚚</span>
+                <span><strong>ОПРР</strong><small>Движение транспорта</small></span>
+                <span class="home-bento-passes-arrow" aria-hidden="true">›</span>
+            </button>
         </div>
     </div>
 </section>
@@ -1072,6 +1102,32 @@
             <button id="openPinnedEmployeesBtn" class="pinned-employees-btn" type="button">📌 Мои <span id="pinnedEmployeesCount">0</span></button>
         </div>
         <div class="violators-scroll"><div id="violatorsList" class="violators-list" aria-live="polite"></div></div>
+    </div>
+</section>
+
+<section id="screenOprr" class="screen">
+    <button id="backFromOprrBtn" class="back-btn" type="button" aria-label="На главную">←</button>
+    <div class="screen-card oprr-card">
+        <h1>ОПРР</h1>
+        <button id="openOprrMovementBtn" class="primary-btn" type="button">Движение ТС</button>
+    </div>
+</section>
+
+<section id="screenOprrMovement" class="screen">
+    <button id="backFromOprrMovementBtn" class="back-btn" type="button" aria-label="В меню ОПРР">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1>Движение ТС</h1>
+        <p id="oprrMovementStatus" class="oprr-subtitle" role="status">Последние 30 дней</p>
+        <div id="oprrMovementDays" class="separations-list"></div>
+    </div>
+</section>
+
+<section id="screenOprrDay" class="screen">
+    <button id="backFromOprrDayBtn" class="back-btn" type="button" aria-label="К списку дней">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1 id="oprrDayTitle">Движение ТС</h1>
+        <p id="oprrDayStatus" class="oprr-subtitle" role="status"></p>
+        <div id="oprrDayRecords" class="separations-list"></div>
     </div>
 </section>
 
@@ -1385,6 +1441,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261201-ko-colors"></script>
+<script src="intake.js?v=20261221-oprr"></script>
 </body>
 </html>
