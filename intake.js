@@ -80,6 +80,8 @@
         screenOprr: MOBILE_OPRR_ACCESS,
         screenOprrMovement: MOBILE_OPRR_ACCESS,
         screenOprrDay: MOBILE_OPRR_ACCESS,
+        screenOprrHours: MOBILE_OPRR_ACCESS,
+        screenOprrHour: MOBILE_OPRR_ACCESS,
     };
 
     const screens = Array.from(document.querySelectorAll('.screen'));
@@ -225,6 +227,8 @@
         notificationReturnScreen: 'screenHome',
         notifications: [],
         oprrSelectedDay: null,
+        oprrSelectedHour: null,
+        oprrDayHours: null,
         violations: {
             loading: false,
             error: '',
@@ -611,6 +615,8 @@
         state.pinnedEmployees = [];
         state.notifications = [];
         state.oprrSelectedDay = null;
+        state.oprrSelectedHour = null;
+        state.oprrDayHours = null;
         state.separations = { loading: false, error: '', items: [], selected: null };
     }
 
@@ -796,6 +802,8 @@
             if (state.pendingScreen === 'screenNotificationInbox') void loadNotifications();
             if (state.pendingScreen === 'screenOprrMovement') void loadOprrMovement();
             if (state.pendingScreen === 'screenOprrDay') void loadOprrDay();
+            if (state.pendingScreen === 'screenOprrHours') renderOprrHours();
+            if (state.pendingScreen === 'screenOprrHour') renderOprrHour();
         }
     }
 
@@ -839,6 +847,9 @@
     document.getElementById('backFromOprrBtn').addEventListener('click', openHome);
     document.getElementById('backFromOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
     document.getElementById('backFromOprrDayBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
+    document.getElementById('openOprrHoursBtn').addEventListener('click', () => openProtectedScreen('screenOprrHours'));
+    document.getElementById('backFromOprrHoursBtn').addEventListener('click', () => openProtectedScreen('screenOprrDay'));
+    document.getElementById('backFromOprrHourBtn').addEventListener('click', () => openProtectedScreen('screenOprrHours'));
     document.getElementById('backFromInventoryBtn').addEventListener('click', openHome);
     document.getElementById('openSeparationFormBtn').addEventListener('click', openSeparationForm);
     document.getElementById('backFromSeparationFormBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
@@ -1405,6 +1416,10 @@
         const authUid = state.user?.authUid;
         const list = document.getElementById('oprrDayRecords');
         const status = document.getElementById('oprrDayStatus');
+        const hoursButton = document.getElementById('openOprrHoursBtn');
+        hoursButton.disabled = true;
+        state.oprrDayHours = null;
+        state.oprrSelectedHour = null;
         list.replaceChildren();
         document.getElementById('oprrDayTitle').textContent = formatSeparationDate(day);
         status.textContent = 'Загружаем записи…';
@@ -1422,7 +1437,88 @@
             return;
         }
         status.textContent = data.operation_count ? 'Количество записей — ' + data.operation_count : 'За эту дату записей нет.';
+        state.oprrDayHours = groupOprrArrivals(data.operations);
+        hoursButton.disabled = false;
         data.operations.forEach(record => list.appendChild(renderOprrOperation(record)));
+    }
+
+    function groupOprrArrivals(records) {
+        const hours = Array.from({ length: 24 }, () => []);
+        let withoutTime = 0;
+        records.forEach(record => {
+            const match = /^([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.exec((record.arrival || '').trim());
+            if (match) hours[Number(match[1])].push(record);
+            else withoutTime++;
+        });
+        return { hours, withoutTime };
+    }
+
+    function oprrHourLabel(hour) {
+        const start = String(hour).padStart(2, '0');
+        const end = String(hour + 1).padStart(2, '0');
+        return start + ':00–' + end + ':00';
+    }
+
+    function renderOprrHours() {
+        const stats = state.oprrDayHours;
+        if (!stats) {
+            openProtectedScreen('screenOprrDay');
+            return;
+        }
+        const list = document.getElementById('oprrHoursList');
+        const scrollTop = state.oprrSelectedHour === null ? 0 : list.scrollTop;
+        list.replaceChildren();
+        const subtitle = [formatSeparationDate(state.oprrSelectedDay), 'Прибыло ТС'];
+        if (stats.withoutTime) subtitle.push('Без времени прибытия: ' + stats.withoutTime);
+        document.getElementById('oprrHoursStatus').textContent = subtitle.join(' · ');
+        stats.hours.forEach((records, hour) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'separation-row oprr-hour-row';
+            const label = document.createElement('strong');
+            label.textContent = oprrHourLabel(hour);
+            const count = document.createElement('strong');
+            count.className = 'oprr-count';
+            count.textContent = String(records.length);
+            button.append(label, count);
+            if (records.length > 3) {
+                button.classList.add('is-problem');
+                const note = document.createElement('small');
+                note.textContent = 'Проблемный час';
+                button.appendChild(note);
+            }
+            button.addEventListener('click', () => {
+                state.oprrSelectedHour = hour;
+                openProtectedScreen('screenOprrHour');
+            });
+            list.appendChild(button);
+        });
+        list.scrollTop = scrollTop;
+    }
+
+    function renderOprrHour() {
+        const hour = state.oprrSelectedHour;
+        const records = state.oprrDayHours?.hours[hour];
+        if (!records) {
+            openProtectedScreen('screenOprrHours');
+            return;
+        }
+        document.getElementById('oprrHourTitle').textContent = oprrHourLabel(hour);
+        const countLabel = records.length ? 'Прибыло ТС: ' + records.length : 'За этот час прибытий нет.';
+        document.getElementById('oprrHourStatus').textContent = formatSeparationDate(state.oprrSelectedDay) + ' · ' + countLabel;
+        const list = document.getElementById('oprrHourRecords');
+        list.replaceChildren(...records.map(renderOprrOperation));
+        list.scrollTop = 0;
+    }
+
+    function oprrOperationField(label, text) {
+        const field = document.createElement('div');
+        const name = document.createElement('dt');
+        name.textContent = label;
+        const value = document.createElement('dd');
+        value.textContent = text || '—';
+        field.append(name, value);
+        return field;
     }
 
     function renderOprrOperation(record) {
@@ -1430,33 +1526,46 @@
         card.className = 'oprr-operation';
         const header = document.createElement('div');
         header.className = 'oprr-operation-header';
-        const number = document.createElement('strong');
+        const identity = document.createElement('div');
+        const number = document.createElement('h2');
+        number.className = 'oprr-vehicle-name';
         number.textContent = record.vehicle_number;
-        header.appendChild(number);
+        identity.appendChild(number);
+        if (record.carrier) {
+            const carrier = document.createElement('em');
+            carrier.className = 'oprr-carrier';
+            carrier.textContent = record.carrier;
+            identity.appendChild(carrier);
+        }
+        header.appendChild(identity);
         if (record.status) {
             const status = document.createElement('span');
             status.className = 'separation-status';
             status.textContent = record.status;
             header.appendChild(status);
         }
-        const details = document.createElement('dl');
-        const fields = [
-            ['СЦ', 'site'], ['Доп. направление / отметка', 'route_note'],
-            ['Прибытие', 'arrival'], ['Убытие', 'departure'],
-            ['Ворота', 'gate'], ['Постановка на ворота', 'at_gate'],
-            ['Перевозчик', 'carrier'], ['Пустые ПБ', 'empty_pallets'], ['Комментарий', 'comment'],
-        ];
-        fields.forEach(([label, key]) => {
-            if (!record[key]) return;
-            const field = document.createElement('div');
-            const name = document.createElement('dt');
-            name.textContent = label;
-            const value = document.createElement('dd');
-            value.textContent = record[key];
-            field.append(name, value);
-            details.appendChild(field);
-        });
-        card.append(header, details);
+        const timeline = document.createElement('dl');
+        timeline.className = 'oprr-operation-timeline';
+        timeline.append(
+            oprrOperationField('Прибытие', record.arrival),
+            oprrOperationField('Постановка на ворота', record.at_gate),
+            oprrOperationField('Убытие', record.departure)
+        );
+        card.append(header, timeline);
+        const extraFields = [
+            ['СЦ', record.site], ['Доп. направление / отметка', record.route_note],
+            ['Ворота', record.gate], ['Пустые ПБ', record.empty_pallets], ['Комментарий', record.comment],
+        ].filter(([, value]) => value);
+        if (extraFields.length) {
+            const extra = document.createElement('details');
+            extra.className = 'oprr-operation-extra';
+            const summary = document.createElement('summary');
+            summary.textContent = 'Подробнее';
+            const details = document.createElement('dl');
+            details.append(...extraFields.map(([label, value]) => oprrOperationField(label, value)));
+            extra.append(summary, details);
+            card.appendChild(extra);
+        }
         return card;
     }
 

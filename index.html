@@ -843,7 +843,7 @@
     .separation-detail-list div { display: flex; justify-content: space-between; gap: 14px; padding: 12px; border-radius: 12px; background: #f8f7fd; }
     .separation-detail-list dt { color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
     .separation-detail-list dd { margin: 0; color: var(--muted); font-size: 14px; font-weight: 850; text-align: right; }
-    #screenOprr, #screenOprrMovement, #screenOprrDay {
+    #screenOprr, #screenOprrMovement, #screenOprrDay, #screenOprrHours, #screenOprrHour {
         justify-content: flex-start;
         padding-top: calc(64px + env(safe-area-inset-top));
         padding-bottom: calc(82px + env(safe-area-inset-bottom));
@@ -854,6 +854,13 @@
     .oprr-subtitle { margin: 0 0 14px; font-size: 13px; color: rgba(36,32,56,.68); }
     .oprr-card .primary-btn { margin-top: 6px; }
     .oprr-count { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .oprr-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .oprr-day-heading h1 { margin: 0; }
+    .oprr-hours-btn { flex: 0 0 44px; height: 44px; border: 1px solid #f6d87c; border-radius: 50%; background: #fff3cc; color: #854d0e; font: inherit; font-size: 19px; font-weight: 850; cursor: pointer; }
+    .oprr-hours-btn:disabled { opacity: .46; cursor: default; }
+    .oprr-hour-row { align-items: center; }
+    .oprr-hour-row.is-problem { border-color: #edb842; background: #fff3cc; }
+    .oprr-hour-row.is-problem .oprr-count, .oprr-hour-row.is-problem small { color: #854d0e; }
     .oprr-operation {
         min-width: 0;
         padding: 14px;
@@ -862,11 +869,18 @@
         background: #faf9ff;
         overflow-wrap: anywhere;
     }
-    .oprr-operation-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+    .oprr-operation-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
     .oprr-operation-header .separation-status { max-width: 60%; white-space: normal; }
-    .oprr-operation dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 10px 0 0; }
-    .oprr-operation dt { font-size: 11px; color: rgba(36,32,56,.68); }
-    .oprr-operation dd { margin: 2px 0 0; font-size: 13px; font-weight: 650; white-space: pre-wrap; }
+    .oprr-vehicle-name { margin: 0; font-size: 16px; }
+    .oprr-carrier { display: block; margin-top: 3px; color: rgba(36,32,56,.68); font-size: 13px; }
+    .oprr-operation dl { display: grid; gap: 8px; margin: 12px 0 0; }
+    .oprr-operation-timeline > div { display: flex; justify-content: space-between; gap: 10px; }
+    .oprr-operation dt { font-size: 12px; color: rgba(36,32,56,.68); }
+    .oprr-operation dd { margin: 0; font-size: 13px; font-weight: 650; white-space: pre-wrap; }
+    .oprr-operation-timeline dd { text-align: right; font-variant-numeric: tabular-nums; }
+    .oprr-operation-extra { margin-top: 10px; }
+    .oprr-operation-extra summary { color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .oprr-operation-extra dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .violator-row.is-repeat { border-color: rgba(217,45,62,.38); background: #fff7f7; }
     .violator-row.is-repeat .violator-count { color: #d92d3e; }
     .pinned-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; gap: 8px; }
@@ -1125,9 +1139,30 @@
 <section id="screenOprrDay" class="screen">
     <button id="backFromOprrDayBtn" class="back-btn" type="button" aria-label="К списку дней">←</button>
     <div class="screen-card oprr-card is-list">
-        <h1 id="oprrDayTitle">Движение ТС</h1>
+        <div class="oprr-day-heading">
+            <h1 id="oprrDayTitle">Движение ТС</h1>
+            <button id="openOprrHoursBtn" class="oprr-hours-btn" type="button" aria-label="Проблемные часы" title="Проблемные часы" disabled>!</button>
+        </div>
         <p id="oprrDayStatus" class="oprr-subtitle" role="status"></p>
         <div id="oprrDayRecords" class="separations-list"></div>
+    </div>
+</section>
+
+<section id="screenOprrHours" class="screen">
+    <button id="backFromOprrHoursBtn" class="back-btn" type="button" aria-label="К записям за дату">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1>Проблемные часы</h1>
+        <p id="oprrHoursStatus" class="oprr-subtitle"></p>
+        <div id="oprrHoursList" class="separations-list"></div>
+    </div>
+</section>
+
+<section id="screenOprrHour" class="screen">
+    <button id="backFromOprrHourBtn" class="back-btn" type="button" aria-label="К списку часов">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1 id="oprrHourTitle"></h1>
+        <p id="oprrHourStatus" class="oprr-subtitle"></p>
+        <div id="oprrHourRecords" class="separations-list"></div>
     </div>
 </section>
 
@@ -1441,6 +1476,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261221-oprr"></script>
+<script src="intake.js?v=20261221-oprr-hours"></script>
 </body>
 </html>
