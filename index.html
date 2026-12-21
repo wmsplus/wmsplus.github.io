@@ -843,7 +843,7 @@
     .separation-detail-list div { display: flex; justify-content: space-between; gap: 14px; padding: 12px; border-radius: 12px; background: #f8f7fd; }
     .separation-detail-list dt { color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
     .separation-detail-list dd { margin: 0; color: var(--muted); font-size: 14px; font-weight: 850; text-align: right; }
-    #screenOprr, #screenOprrMovement, #screenOprrDay, #screenOprrHours, #screenOprrHour {
+    #screenOprr, #screenOprrMovement, #screenOprrDay, #screenOprrHours, #screenOprrHour, #screenOprrYard {
         justify-content: flex-start;
         padding-top: calc(64px + env(safe-area-inset-top));
         padding-bottom: calc(82px + env(safe-area-inset-bottom));
@@ -872,7 +872,11 @@
     .oprr-operation-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
     .oprr-operation-header .separation-status { max-width: 60%; white-space: normal; }
     .oprr-vehicle-name { margin: 0; font-size: 16px; }
-    .oprr-carrier { display: block; margin-top: 3px; color: rgba(36,32,56,.68); font-size: 13px; }
+    .oprr-yards-list { row-gap: 8px; }
+    .oprr-yard-row { cursor: default; align-items: start; }
+    .oprr-yard-row:active { background: #faf9ff; transform: none; }
+    .oprr-yard-row .oprr-count { justify-self: end; text-align: right; overflow-wrap: anywhere; }
+    .oprr-yard-row .separation-status { justify-self: start; grid-column: 1 / -1; }
     .oprr-operation dl { display: grid; gap: 8px; margin: 12px 0 0; }
     .oprr-operation-timeline > div { display: flex; justify-content: space-between; gap: 10px; }
     .oprr-operation dt { font-size: 12px; color: rgba(36,32,56,.68); }
@@ -1124,6 +1128,16 @@
     <div class="screen-card oprr-card">
         <h1>ОПРР</h1>
         <button id="openOprrMovementBtn" class="primary-btn" type="button">Движение ТС</button>
+        <button id="openOprrYardBtn" class="secondary-btn" type="button">Двор</button>
+    </div>
+</section>
+
+<section id="screenOprrYard" class="screen">
+    <button id="backFromOprrYardBtn" class="back-btn" type="button" aria-label="В меню ОПРР">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1>Двор</h1>
+        <p id="oprrYardStatus" class="oprr-subtitle" role="status"></p>
+        <div id="oprrYardList" class="separations-list oprr-yards-list"></div>
     </div>
 </section>
 
@@ -1476,6 +1490,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261221-oprr-hours"></script>
+<script src="intake.js?v=20261221-oprr-yard"></script>
 </body>
 </html>

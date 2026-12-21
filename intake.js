@@ -82,6 +82,7 @@
         screenOprrDay: MOBILE_OPRR_ACCESS,
         screenOprrHours: MOBILE_OPRR_ACCESS,
         screenOprrHour: MOBILE_OPRR_ACCESS,
+        screenOprrYard: MOBILE_OPRR_ACCESS,
     };
 
     const screens = Array.from(document.querySelectorAll('.screen'));
@@ -804,6 +805,7 @@
             if (state.pendingScreen === 'screenOprrDay') void loadOprrDay();
             if (state.pendingScreen === 'screenOprrHours') renderOprrHours();
             if (state.pendingScreen === 'screenOprrHour') renderOprrHour();
+            if (state.pendingScreen === 'screenOprrYard') void loadOprrYard();
         }
     }
 
@@ -844,7 +846,9 @@
     document.getElementById('openSeparationsBtn').addEventListener('click', () => openProtectedScreen('screenSeparations'));
     document.getElementById('openOprrBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
     document.getElementById('openOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
+    document.getElementById('openOprrYardBtn').addEventListener('click', () => openProtectedScreen('screenOprrYard'));
     document.getElementById('backFromOprrBtn').addEventListener('click', openHome);
+    document.getElementById('backFromOprrYardBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
     document.getElementById('backFromOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
     document.getElementById('backFromOprrDayBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
     document.getElementById('openOprrHoursBtn').addEventListener('click', () => openProtectedScreen('screenOprrHours'));
@@ -858,6 +862,10 @@
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden && document.querySelector('#screenSeparations.is-active, #screenSeparationDetail.is-active')) {
             void loadSeparationRequests(true);
+        }
+        if (isOprrYardVisible()) {
+            updateOprrYardDurations();
+            void loadOprrYard(true);
         }
     });
     document.getElementById('separationAmountInput').addEventListener('input', (event) => {
@@ -1436,7 +1444,7 @@
             status.textContent = 'Данные за эту дату ещё не загружены.';
             return;
         }
-        status.textContent = data.operation_count ? 'Количество записей — ' + data.operation_count : 'За эту дату записей нет.';
+        status.textContent = 'Количество ТС — ' + data.operation_count;
         state.oprrDayHours = groupOprrArrivals(data.operations);
         hoursButton.disabled = false;
         data.operations.forEach(record => list.appendChild(renderOprrOperation(record)));
@@ -1511,6 +1519,89 @@
         list.scrollTop = 0;
     }
 
+    function isOprrYardVisible() {
+        return !document.hidden && state.pendingScreen === 'screenOprrYard' &&
+            hasMobileFeatureAccess(MOBILE_OPRR_ACCESS) &&
+            document.getElementById('screenOprrYard').classList.contains('is-active');
+    }
+
+    function formatOprrYardDuration(start, now = Date.now()) {
+        const startedAt = start ? Date.parse(start) : NaN;
+        if (!Number.isFinite(startedAt)) return 'Время постановки не указано';
+        const elapsed = now - startedAt;
+        if (elapsed < 0) return 'Указано будущее время';
+        const minutes = Math.floor(elapsed / 60000);
+        if (minutes === 0) return 'Меньше минуты';
+        const days = Math.floor(minutes / 1440);
+        const hours = Math.floor(minutes / 60) % 24;
+        const parts = [];
+        if (days) parts.push(days + ' дн.');
+        if (hours) parts.push(hours + ' ч');
+        if (minutes % 60) parts.push(minutes % 60 + ' мин');
+        return parts.join(' ');
+    }
+
+    function updateOprrYardDurations() {
+        const now = Date.now();
+        document.querySelectorAll('#oprrYardList [data-gate-start]').forEach(label => {
+            const text = formatOprrYardDuration(label.dataset.gateStart, now);
+            if (label.textContent !== text) label.textContent = text;
+        });
+    }
+
+    async function loadOprrYard(refresh = false) {
+        const requestId = ++oprrRequestId;
+        const authUid = state.user?.authUid;
+        const list = document.getElementById('oprrYardList');
+        const status = document.getElementById('oprrYardStatus');
+        if (!refresh) {
+            list.replaceChildren();
+            list.scrollTop = 0;
+            status.textContent = 'Загружаем двор…';
+        }
+        const { data, error } = await supabaseClient.rpc('wms_oprr_yard');
+        if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrYard') return;
+        if (error) {
+            status.textContent = 'Не удалось обновить список ТС.';
+            if (!list.querySelector('button')) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'secondary-btn';
+                retry.textContent = 'Обновить';
+                retry.addEventListener('click', () => { void loadOprrYard(true); });
+                list.appendChild(retry);
+            }
+            return;
+        }
+        const scrollTop = list.scrollTop;
+        const fragment = document.createDocumentFragment();
+        data.forEach(vehicle => {
+            const row = document.createElement('article');
+            row.className = 'separation-row oprr-yard-row';
+            const plate = document.createElement('strong');
+            plate.textContent = vehicle.vehicle_number;
+            const duration = document.createElement('span');
+            duration.className = 'oprr-count';
+            duration.dataset.gateStart = vehicle.gate_started_at || '';
+            const badge = document.createElement('span');
+            badge.className = 'separation-status';
+            badge.textContent = vehicle.status;
+            row.append(plate, duration, badge);
+            fragment.appendChild(row);
+        });
+        list.replaceChildren(fragment);
+        list.scrollTop = scrollTop;
+        updateOprrYardDurations();
+        status.textContent = data.length ? 'Количество ТС — ' + data.length + ' · Время с постановки на ворота' : 'Во дворе нет ТС с этими статусами.';
+    }
+
+    setInterval(() => {
+        if (isOprrYardVisible()) updateOprrYardDurations();
+    }, 15000);
+    setInterval(() => {
+        if (isOprrYardVisible()) void loadOprrYard(true);
+    }, 5 * 60000);
+
     function oprrOperationField(label, text) {
         const field = document.createElement('div');
         const name = document.createElement('dt');
@@ -1526,18 +1617,10 @@
         card.className = 'oprr-operation';
         const header = document.createElement('div');
         header.className = 'oprr-operation-header';
-        const identity = document.createElement('div');
         const number = document.createElement('h2');
         number.className = 'oprr-vehicle-name';
         number.textContent = record.vehicle_number;
-        identity.appendChild(number);
-        if (record.carrier) {
-            const carrier = document.createElement('em');
-            carrier.className = 'oprr-carrier';
-            carrier.textContent = record.carrier;
-            identity.appendChild(carrier);
-        }
-        header.appendChild(identity);
+        header.appendChild(number);
         if (record.status) {
             const status = document.createElement('span');
             status.className = 'separation-status';
@@ -1553,6 +1636,7 @@
         );
         card.append(header, timeline);
         const extraFields = [
+            ['Перевозчик', record.carrier],
             ['СЦ', record.site], ['Доп. направление / отметка', record.route_note],
             ['Ворота', record.gate], ['Пустые ПБ', record.empty_pallets], ['Комментарий', record.comment],
         ].filter(([, value]) => value);
