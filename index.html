@@ -525,6 +525,18 @@
     .notifications-card { text-align: left; }
     .notifications-card h1 { text-align: left; }
     .notifications-card > p { margin: 4px 0 20px; color: rgba(36,32,56,.62); font-size: 14px; line-height: 1.4; }
+    .oprr-notification-setting { margin-top: 15px; }
+    .oprr-notification-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+    .oprr-notification-toggle strong { font-size: 15px; }
+    .ios-switch { display: inline-flex; align-items: center; gap: 7px; padding: 5px 0 5px 5px; border: 0; background: transparent; color: rgba(36,32,56,.72); font: inherit; font-size: 12px; cursor: pointer; }
+    .ios-switch:disabled { opacity: .58; cursor: default; }
+    .ios-switch-track { position: relative; width: 61px; height: 34px; border-radius: 30px; background: #e7e5ed; box-shadow: inset 0 1px 3px rgba(36,32,56,.16); transition: background .2s ease; }
+    .ios-switch-track::before { content: ''; position: absolute; top: 3px; left: 3px; width: 33px; height: 28px; border-radius: 25px; background: linear-gradient(160deg, #fff, #f8f6fc); box-shadow: 0 2px 6px rgba(36,32,56,.24), inset 0 1px 1px #fff; transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+    .ios-switch[aria-checked="true"] .ios-switch-track { background: #2fbf6d; }
+    .ios-switch[aria-checked="true"] .ios-switch-track::before { transform: translateX(22px); }
+    @media (prefers-reduced-motion: reduce) {
+        .ios-switch-track, .ios-switch-track::before { transition: none; }
+    }
     #screenNotificationInbox {
         justify-content: flex-start;
         /* The back control floats over the card's top-right corner, matching
@@ -843,7 +855,8 @@
     .separation-detail-list div { display: flex; justify-content: space-between; gap: 14px; padding: 12px; border-radius: 12px; background: #f8f7fd; }
     .separation-detail-list dt { color: rgba(36,32,56,.58); font-size: 12px; font-weight: 700; }
     .separation-detail-list dd { margin: 0; color: var(--muted); font-size: 14px; font-weight: 850; text-align: right; }
-    #screenOprr, #screenOprrAnalytics, #screenOprrMovement, #screenOprrDay, #screenOprrHours, #screenOprrHour, #screenOprrYard {
+    #screenOprr, #screenOprrAnalytics, #screenOprrIncidentDay, #screenOprrIncident,
+    #screenOprrMovement, #screenOprrDay, #screenOprrHours, #screenOprrHour, #screenOprrYard {
         justify-content: flex-start;
         padding-top: calc(64px + env(safe-area-inset-top));
         padding-bottom: calc(82px + env(safe-area-inset-bottom));
@@ -862,7 +875,9 @@
     .oprr-window-picker button { min-height: 40px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
     .oprr-window-picker button[aria-pressed="true"] { background: var(--accent); color: #fff; }
     .oprr-analytics-count { display: block; margin: 0 0 4px; color: var(--accent); font-size: 28px; font-weight: 850; }
-    .oprr-incident-row { padding: 10px 12px; border-radius: 12px; background: #faf9ff; display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+    .oprr-incident-row { align-items: center; min-height: 44px; }
+    div.oprr-incident-row { cursor: default; }
+    div.oprr-incident-row:active { transform: none; background: #faf9ff; }
     .oprr-arrivals-chart { flex: 0 0 auto; margin: 0 0 12px; font-size: 12px; }
     .oprr-arrivals-chart figcaption { margin-top: 5px; color: rgba(36,32,56,.68); }
     .oprr-chart-bars { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: clamp(54px, 13dvh, 105px); border-bottom: 1px solid rgba(36,32,56,.18); }
@@ -870,6 +885,7 @@
     .oprr-chart-bar span { width: 100%; height: var(--bar-height); border-radius: 3px 3px 0 0; background: #8a67ee; }
     .oprr-chart-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .oprr-chart-bar[aria-pressed="true"] span { background: var(--accent); }
+    .oprr-chart-bar.is-problem span { background: #c98515; }
     .oprr-chart-axis { display: grid; grid-template-columns: repeat(8, 1fr); margin: 2px 0 0; color: rgba(36,32,56,.65); font-size: 10px; font-variant-numeric: tabular-nums; }
     .oprr-hour-row { align-items: center; }
     .oprr-hour-row.is-problem { border-color: #edb842; background: #fff3cc; }
@@ -1093,6 +1109,15 @@
             <span class="home-menu-copy"><span id="pushSetupTitle" class="home-menu-title">Включить уведомления</span><span id="pushSetupNote" class="home-menu-note">Получайте тестовые уведомления WMS+</span></span>
         </button>
         <div id="pushStatus" class="home-push-status" role="status" aria-live="polite"></div>
+        <div id="oprrNotificationSetting" class="oprr-notification-setting" hidden>
+            <div class="oprr-notification-toggle">
+                <strong id="oprrNotificationLabel">Инциденты ОПРР</strong>
+                <button id="oprrNotificationToggle" type="button" class="ios-switch" role="switch" aria-checked="false" aria-labelledby="oprrNotificationLabel" disabled>
+                    <span id="oprrNotificationState" aria-hidden="true">Выкл</span><span class="ios-switch-track" aria-hidden="true"></span>
+                </button>
+            </div>
+            <div id="oprrNotificationStatus" class="home-push-status" role="status" aria-live="polite"></div>
+        </div>
     </div>
 </section>
 
@@ -1159,7 +1184,25 @@
             <strong id="oprrAnalyticsCount" class="oprr-analytics-count"></strong>
             <p id="oprrAnalyticsStatus" class="oprr-subtitle"></p>
         </div>
-        <div id="oprrAnalyticsIncidents" class="separations-list"></div>
+        <div id="oprrAnalyticsDays" class="separations-list"></div>
+    </div>
+</section>
+
+<section id="screenOprrIncidentDay" class="screen">
+    <button id="backFromOprrIncidentDayBtn" class="back-btn" type="button" aria-label="К списку суток">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1 id="oprrIncidentDayTitle">Инциденты за день</h1>
+        <p id="oprrIncidentDayStatus" class="oprr-subtitle" role="status"></p>
+        <div id="oprrIncidentDayList" class="separations-list"></div>
+    </div>
+</section>
+
+<section id="screenOprrIncident" class="screen">
+    <button id="backFromOprrIncidentBtn" class="back-btn" type="button" aria-label="К списку инцидентов">←</button>
+    <div class="screen-card oprr-card is-list">
+        <h1 id="oprrIncidentTitle">Инцидент ОПРР</h1>
+        <p id="oprrIncidentStatus" class="oprr-subtitle" role="status"></p>
+        <div id="oprrIncidentVehicles" class="separations-list"></div>
     </div>
 </section>
 
@@ -1177,11 +1220,6 @@
     <div class="screen-card oprr-card is-list">
         <h1>Движение ТС</h1>
         <p id="oprrMovementStatus" class="oprr-subtitle" role="status">Последние 30 дней</p>
-        <figure id="oprrArrivalsChart" class="oprr-arrivals-chart" aria-label="Прибытия по часам за последние 30 дней" hidden>
-            <div id="oprrArrivalsBars" class="oprr-chart-bars"></div>
-            <div class="oprr-chart-axis" aria-hidden="true"><span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>
-            <figcaption id="oprrChartCaption" aria-live="polite"></figcaption>
-        </figure>
         <div id="oprrMovementDays" class="separations-list"></div>
     </div>
 </section>
@@ -1203,6 +1241,11 @@
             <button id="openOprrDayDetailsBtn" class="oprr-details-btn" type="button" aria-label="Все ТС за день" title="Все ТС за день" disabled><span aria-hidden="true">🔍</span></button>
         </div>
         <p id="oprrHoursStatus" class="oprr-subtitle" role="status"></p>
+        <figure id="oprrArrivalsChart" class="oprr-arrivals-chart" aria-label="Прибытия по часам за день" hidden>
+            <div id="oprrArrivalsBars" class="oprr-chart-bars"></div>
+            <div class="oprr-chart-axis" aria-hidden="true"><span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>
+            <figcaption id="oprrChartCaption" aria-live="polite"></figcaption>
+        </figure>
         <div id="oprrHoursList" class="separations-list"></div>
     </div>
 </section>
@@ -1526,6 +1569,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261221-oprr-analytics"></script>
+<script src="intake.js?v=20261221-oprr-incidents"></script>
 </body>
 </html>

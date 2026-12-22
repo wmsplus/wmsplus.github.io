@@ -79,6 +79,8 @@
         screenSeparationDetail: MOBILE_SEPARATIONS_ACCESS,
         screenOprr: MOBILE_OPRR_ACCESS,
         screenOprrAnalytics: MOBILE_OPRR_ACCESS,
+        screenOprrIncidentDay: MOBILE_OPRR_ACCESS,
+        screenOprrIncident: MOBILE_OPRR_ACCESS,
         screenOprrMovement: MOBILE_OPRR_ACCESS,
         screenOprrDay: MOBILE_OPRR_ACCESS,
         screenOprrHours: MOBILE_OPRR_ACCESS,
@@ -231,7 +233,9 @@
         oprrSelectedDay: null,
         oprrSelectedHour: null,
         oprrDayHours: null,
-        oprrAnalyticsDays: null,
+        oprrAnalyticsIncidents: [],
+        oprrIncidentDay: null,
+        oprrSelectedIncident: null,
         oprrAnalyticsMinutes: 60,
         violations: {
             loading: false,
@@ -533,24 +537,29 @@
         return data;
     }
 
+    async function subscribePushDevice(permission) {
+        if (permission !== 'granted') throw new Error('Разрешение на уведомления не получено.');
+        const registration = await pushRegistration();
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: base64UrlToUint8Array(WEB_PUSH_VAPID_PUBLIC_KEY),
+            });
+        }
+        await callPushEndpoint('subscribe', subscription.toJSON());
+        updatePushButton('subscribed');
+    }
+
     async function enableOrTestPush() {
         const button = document.getElementById('pushSetupBtn');
         if (!state.user || !pushSupported() || !button) return;
         button.disabled = true;
         setPushStatus('Подключаю уведомления…');
         try {
-            const registration = await pushRegistration();
             let permission = Notification.permission;
             if (permission === 'default') permission = await Notification.requestPermission();
-            if (permission !== 'granted') throw new Error('Разрешение на уведомления не получено.');
-            let subscription = await registration.pushManager.getSubscription();
-            if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: base64UrlToUint8Array(WEB_PUSH_VAPID_PUBLIC_KEY),
-                });
-            }
-            await callPushEndpoint('subscribe', subscription.toJSON());
+            await subscribePushDevice(permission);
             await callPushEndpoint('test');
             updatePushButton('subscribed');
             setPushStatus('Тестовое уведомление отправлено на это устройство.');
@@ -561,6 +570,67 @@
         } finally {
             button.disabled = false;
         }
+    }
+
+    function renderOprrNotificationToggle(enabled) {
+        document.getElementById('oprrNotificationToggle').setAttribute('aria-checked', String(enabled));
+        document.getElementById('oprrNotificationState').textContent = enabled ? 'Вкл' : 'Выкл';
+    }
+
+    async function loadOprrNotificationPreference() {
+        const setting = document.getElementById('oprrNotificationSetting');
+        setting.hidden = !hasMobileFeatureAccess(MOBILE_OPRR_ACCESS);
+        if (setting.hidden) return;
+        const authUid = state.user?.authUid;
+        const toggle = document.getElementById('oprrNotificationToggle');
+        const status = document.getElementById('oprrNotificationStatus');
+        toggle.disabled = true;
+        renderOprrNotificationToggle(false);
+        status.textContent = 'Загрузка…';
+        const { data, error } = await supabaseClient.from('wms_oprr_incident_preferences')
+            .select('auth_uid').eq('auth_uid', authUid).maybeSingle();
+        if (state.user?.authUid !== authUid) return;
+        renderOprrNotificationToggle(Boolean(data));
+        status.textContent = error ? 'Не удалось загрузить настройку. Откройте экран ещё раз.' : '';
+        toggle.disabled = Boolean(error);
+    }
+
+    async function toggleOprrIncidentNotifications() {
+        const toggle = document.getElementById('oprrNotificationToggle');
+        if (toggle.disabled || !hasMobileFeatureAccess(MOBILE_OPRR_ACCESS)) return;
+        const enabled = toggle.getAttribute('aria-checked') !== 'true';
+        const authUid = state.user?.authUid;
+        const status = document.getElementById('oprrNotificationStatus');
+        // Request system permission directly in the switch's click handler.
+        const permission = enabled && pushSupported() && Notification.permission === 'default'
+            ? Notification.requestPermission().catch(() => 'denied') : null;
+        toggle.disabled = true;
+        status.textContent = 'Сохраняем настройку…';
+        const { error } = await supabaseClient.rpc('wms_set_oprr_incident_preference', { p_enabled: enabled });
+        if (state.user?.authUid !== authUid) return;
+        if (error) {
+            status.textContent = 'Не удалось сохранить настройку.';
+            toggle.disabled = false;
+            return;
+        }
+        renderOprrNotificationToggle(enabled);
+        if (enabled) {
+            try {
+                if (!pushSupported()) throw new Error('Push не поддерживается.');
+                const devicePermission = permission ? await permission : Notification.permission;
+                if (state.user?.authUid !== authUid) return;
+                await subscribePushDevice(devicePermission);
+                if (state.user?.authUid !== authUid) return;
+                status.textContent = 'Push на этом устройстве подключён.';
+            } catch (error) {
+                if (state.user?.authUid !== authUid) return;
+                console.warn('OPRR push setup failed:', error);
+                status.textContent = 'Оповещения будут в колокольчике. Для push разрешите уведомления на устройстве.';
+            }
+        } else {
+            status.textContent = '';
+        }
+        if (state.user?.authUid === authUid) toggle.disabled = false;
     }
 
     function normalizeAccesses(accesses) {
@@ -621,7 +691,9 @@
         state.oprrSelectedDay = null;
         state.oprrSelectedHour = null;
         state.oprrDayHours = null;
-        state.oprrAnalyticsDays = null;
+        state.oprrAnalyticsIncidents = [];
+        state.oprrIncidentDay = null;
+        state.oprrSelectedIncident = null;
         state.oprrAnalyticsMinutes = 60;
         state.separations = { loading: false, error: '', items: [], selected: null };
     }
@@ -806,8 +878,11 @@
             if (state.pendingScreen === 'screenViolations') void loadWeeklyViolators(true);
             if (['screenSeparations', 'screenSeparationDetail'].includes(state.pendingScreen)) void loadSeparationRequests(true);
             if (state.pendingScreen === 'screenNotificationInbox') void loadNotifications();
+            if (state.pendingScreen === 'screenNotifications') void loadOprrNotificationPreference();
             if (state.pendingScreen === 'screenOprrMovement') void loadOprrMovement();
             if (state.pendingScreen === 'screenOprrAnalytics') void loadOprrAnalytics();
+            if (state.pendingScreen === 'screenOprrIncidentDay') renderOprrIncidentDay();
+            if (state.pendingScreen === 'screenOprrIncident') void loadOprrIncidentVehicles();
             if (state.pendingScreen === 'screenOprrDay') renderOprrDay();
             if (state.pendingScreen === 'screenOprrHours') renderOprrHours();
             if (state.pendingScreen === 'screenOprrHour') renderOprrHour();
@@ -853,12 +928,13 @@
     document.getElementById('openOprrBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
     document.getElementById('openOprrAnalyticsBtn').addEventListener('click', () => openProtectedScreen('screenOprrAnalytics'));
     document.getElementById('backFromOprrAnalyticsBtn').addEventListener('click', () => openProtectedScreen('screenOprr'));
+    document.getElementById('backFromOprrIncidentDayBtn').addEventListener('click', () => openProtectedScreen('screenOprrAnalytics'));
+    document.getElementById('backFromOprrIncidentBtn').addEventListener('click', () => openProtectedScreen('screenOprrIncidentDay'));
     document.querySelectorAll('#oprrAnalyticsWindows button').forEach(button => button.addEventListener('click', () => {
-        state.oprrAnalyticsMinutes = Number(button.dataset.windowMinutes);
-        document.querySelectorAll('#oprrAnalyticsWindows button').forEach(option => {
-            option.setAttribute('aria-pressed', String(option === button));
-        });
-        if (state.oprrAnalyticsDays) renderOprrAnalytics();
+        const minutes = Number(button.dataset.windowMinutes);
+        if (minutes === state.oprrAnalyticsMinutes) return;
+        state.oprrAnalyticsMinutes = minutes;
+        void loadOprrAnalytics();
     }));
     document.getElementById('openOprrMovementBtn').addEventListener('click', () => openProtectedScreen('screenOprrMovement'));
     document.getElementById('openOprrYardBtn').addEventListener('click', () => openProtectedScreen('screenOprrYard'));
@@ -895,6 +971,7 @@
     document.getElementById('openPinnedEmployeesBtn').addEventListener('click', () => openProtectedScreen('screenPinnedEmployees'));
     document.getElementById('backFromPinnedEmployeesBtn').addEventListener('click', () => openProtectedScreen('screenViolations'));
     document.getElementById('pushSetupBtn').addEventListener('click', () => { void enableOrTestPush(); });
+    document.getElementById('oprrNotificationToggle').addEventListener('click', () => { void toggleOprrIncidentNotifications(); });
     document.getElementById('notificationBellBtn').addEventListener('click', () => {
         const activeScreen = screens.find((screen) => screen.classList.contains('is-active'))?.id;
         state.notificationReturnScreen = ['screenHome', 'screenViolations', 'screenProfile'].includes(activeScreen)
@@ -1299,11 +1376,15 @@
             date.dateTime = item.createdAt || '';
             date.textContent = notificationDate(item.createdAt);
             row.append(title, body, date);
-            if (item.employeeId) {
+            if (item.employeeId || item.oprrIncidentId) {
                 row.tabIndex = 0;
                 row.setAttribute('role', 'button');
-                const openEmployee = () => {
+                const openNotification = () => {
                     void markNotificationRead(item);
+                    if (item.oprrIncidentId) {
+                        if (hasMobileFeatureAccess(MOBILE_OPRR_ACCESS)) openProtectedScreen('screenOprrAnalytics');
+                        return;
+                    }
                     const pinned = state.pinnedEmployees.find((person) => person.employeeId === item.employeeId);
                     void openEmployeeViolations({
                         employeeId: item.employeeId,
@@ -1312,11 +1393,11 @@
                         totalTaskPrice: 0,
                     }, false);
                 };
-                row.addEventListener('click', openEmployee);
+                row.addEventListener('click', openNotification);
                 row.addEventListener('keydown', (event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        openEmployee();
+                        openNotification();
                     }
                 });
             }
@@ -1346,13 +1427,14 @@
         try {
             const { data, error } = await supabaseClient
                 .from('wms_mobile_notifications')
-                .select('id,employee_id,title,body,created_at,read_at')
+                .select('id,employee_id,oprr_incident_id,title,body,created_at,read_at')
                 .order('created_at', { ascending: false })
                 .limit(60);
             if (error) throw error;
             state.notifications = (data || []).map((item) => ({
                 id: item.id,
                 employeeId: String(item.employee_id || '').trim(),
+                oprrIncidentId: item.oprr_incident_id,
                 title: String(item.title || '').trim() || 'WMS+',
                 body: String(item.body || '').trim(),
                 createdAt: item.created_at,
@@ -1378,43 +1460,21 @@
 
     let oprrRequestId = 0;
     const OPRR_ARRIVAL_THRESHOLDS = { 60: 5, 90: 7, 120: 8 };
-
-    function findOprrArrivalIncidents(days, minutes) {
-        const arrivals = days.flatMap(day => {
-            // These are local sheet times. A UTC date origin keeps them on
-            // one continuous wall-clock timeline, including across midnight.
-            const start = Date.parse(day.movement_date + 'T00:00:00Z') / 1000;
-            return day.arrival_seconds.map(seconds => start + seconds);
-        }).sort((a, b) => a - b);
-        const minimum = OPRR_ARRIVAL_THRESHOLDS[minutes];
-        const incidents = [];
-        let last = 0;
-        for (let first = 0; first < arrivals.length;) {
-            const cutoff = arrivals[first] + minutes * 60;
-            while (last < arrivals.length && arrivals[last] <= cutoff) last++;
-            if (last - first < minimum) {
-                first++;
-                continue;
-            }
-            incidents.push({ start: arrivals[first], end: arrivals[last - 1], count: last - first });
-            // Each arrival contributes to at most one incident for this window.
-            first = last;
-        }
-        return incidents;
-    }
+    const OPRR_PROBLEM_HOUR_THRESHOLD = 5;
 
     async function loadOprrAnalytics() {
         const requestId = ++oprrRequestId;
         const authUid = state.user?.authUid;
         const status = document.getElementById('oprrAnalyticsStatus');
-        state.oprrAnalyticsDays = null;
+        const minutes = state.oprrAnalyticsMinutes;
+        const list = document.getElementById('oprrAnalyticsDays');
         document.querySelectorAll('#oprrAnalyticsWindows button').forEach(button => {
             button.setAttribute('aria-pressed', String(Number(button.dataset.windowMinutes) === state.oprrAnalyticsMinutes));
         });
         document.getElementById('oprrAnalyticsCount').textContent = '';
-        document.getElementById('oprrAnalyticsIncidents').replaceChildren();
-        status.textContent = 'Загружаем прибытия ТС…';
-        const { data, error } = await supabaseClient.rpc('wms_oprr_arrival_analytics');
+        list.replaceChildren();
+        status.textContent = 'Загружаем инциденты…';
+        const { data, error } = await supabaseClient.rpc('wms_oprr_incidents', { p_minutes: minutes });
         if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrAnalytics') return;
         if (error) {
             status.textContent = 'Не удалось загрузить аналитику.';
@@ -1423,65 +1483,131 @@
             retry.className = 'secondary-btn';
             retry.textContent = 'Повторить';
             retry.addEventListener('click', () => { void loadOprrAnalytics(); });
-            document.getElementById('oprrAnalyticsIncidents').appendChild(retry);
+            list.appendChild(retry);
             return;
         }
-        if (!data.length) {
-            status.textContent = 'Ожидаем первую загрузку из таблицы.';
-            return;
-        }
-        state.oprrAnalyticsDays = data;
-        renderOprrAnalytics();
-    }
-
-    function renderOprrAnalytics() {
-        const days = state.oprrAnalyticsDays;
-        const minutes = state.oprrAnalyticsMinutes;
-        const incidents = findOprrArrivalIncidents(days, minutes);
-        const missing = days.reduce((sum, day) => sum + day.operation_count - day.arrival_seconds.length, 0);
-        document.getElementById('oprrAnalyticsCount').textContent = 'Инциденты: ' + incidents.length;
-        const notes = ['За последние 30 дней', 'От ' + OPRR_ARRIVAL_THRESHOLDS[minutes] + ' ТС за окно'];
-        if (missing) notes.push('Без времени прибытия: ' + missing);
-        document.getElementById('oprrAnalyticsStatus').textContent = notes.join(' · ');
-        const list = document.getElementById('oprrAnalyticsIncidents');
-        list.replaceChildren();
+        state.oprrAnalyticsIncidents = data || [];
+        const counts = new Map();
+        state.oprrAnalyticsIncidents.forEach(({ starts_at }) => {
+            const day = starts_at.slice(0, 10);
+            counts.set(day, (counts.get(day) || 0) + 1);
+        });
+        document.getElementById('oprrAnalyticsCount').textContent = 'Инциденты: ' + state.oprrAnalyticsIncidents.length;
+        status.textContent = 'Последние 30 дней · От ' + OPRR_ARRIVAL_THRESHOLDS[minutes] + ' ТС за окно';
+        list.replaceChildren(...oprrLast30Days().map(day => oprrAnalyticsRow(
+            formatSeparationDate(day), String(counts.get(day) || 0), () => {
+                state.oprrIncidentDay = day;
+                openProtectedScreen('screenOprrIncidentDay');
+            }
+        )));
         list.scrollTop = 0;
-        const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-            timeZone: 'UTC', day: 'numeric', month: 'short',
-        });
-        const timeFormat = new Intl.DateTimeFormat('ru-RU', {
-            timeZone: 'UTC', hour: '2-digit', minute: '2-digit',
-        });
-        incidents.slice().reverse().forEach(incident => {
-            const start = new Date(incident.start * 1000);
-            const end = new Date(incident.end * 1000);
-            const date = dateFormat.format(start);
-            const endDate = dateFormat.format(end);
-            const row = document.createElement('div');
-            row.className = 'oprr-incident-row';
-            const time = document.createElement('span');
-            time.textContent = date + ', ' + timeFormat.format(start) + ' – ' +
-                (date === endDate ? '' : endDate + ', ') + timeFormat.format(end);
-            const count = document.createElement('strong');
-            count.textContent = incident.count + ' ТС';
-            row.append(time, count);
-            list.appendChild(row);
-        });
     }
 
-    function renderOprrArrivalsChart(days) {
-        const counts = Array(24).fill(0);
-        days.forEach(day => day.arrival_seconds.forEach(seconds => { counts[Math.floor(seconds / 3600)]++; }));
+    function oprrAnalyticsRow(label, total, onClick) {
+        const row = document.createElement(onClick ? 'button' : 'div');
+        row.className = 'separation-row oprr-incident-row';
+        const name = document.createElement('strong');
+        name.textContent = label;
+        const count = document.createElement('strong');
+        count.className = 'oprr-count';
+        count.textContent = total;
+        row.append(name, count);
+        if (onClick) {
+            row.type = 'button';
+            row.addEventListener('click', onClick);
+        }
+        return row;
+    }
+
+    function oprrIncidentInterval({ starts_at, window_ends_at }) {
+        const nextDay = window_ends_at.slice(0, 10) !== starts_at.slice(0, 10);
+        const datePrefix = nextDay ? window_ends_at.slice(8, 10) + '.' + window_ends_at.slice(5, 7) + ' ' : '';
+        return starts_at.slice(11, 16) + ' – ' + datePrefix + window_ends_at.slice(11, 16);
+    }
+
+    function renderOprrIncidentDay() {
+        const day = state.oprrIncidentDay;
+        const incidents = state.oprrAnalyticsIncidents.filter(incident => incident.starts_at.startsWith(day));
+        document.getElementById('oprrIncidentDayTitle').textContent = formatSeparationDate(day);
+        document.getElementById('oprrIncidentDayStatus').textContent = incidents.length
+            ? 'Инциденты: ' + incidents.length : 'За этот день инцидентов нет.';
+        const list = document.getElementById('oprrIncidentDayList');
+        list.replaceChildren(...incidents.slice().reverse().map(incident => oprrAnalyticsRow(
+            oprrIncidentInterval(incident), incident.vehicle_count + ' ТС', () => {
+                state.oprrSelectedIncident = incident;
+                openProtectedScreen('screenOprrIncident');
+            }
+        )));
+        list.scrollTop = 0;
+    }
+
+    function oprrArrivalSeconds(value) {
+        const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(String(value || '').trim());
+        return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] || 0) : null;
+    }
+
+    function oprrIncidentVehicles(days, incident) {
+        // Sheet timestamps are Moscow wall-clock times. Use a common UTC origin for comparison.
+        const start = Date.parse(incident.starts_at + 'Z');
+        const end = Date.parse(incident.window_ends_at + 'Z');
+        return days.flatMap(({ movement_date, operations }) => {
+            const midnight = Date.parse(movement_date + 'T00:00:00Z');
+            return operations.flatMap(record => {
+                const seconds = oprrArrivalSeconds(record.arrival);
+                if (seconds === null) return [];
+                const time = midnight + seconds * 1000;
+                return time >= start && time <= end ? [{ record, time, movement_date }] : [];
+            });
+        }).sort((a, b) => a.time - b.time);
+    }
+
+    async function loadOprrIncidentVehicles() {
+        const incident = state.oprrSelectedIncident;
+        const requestId = ++oprrRequestId;
+        const authUid = state.user?.authUid;
+        const day = incident.starts_at.slice(0, 10);
+        document.getElementById('oprrIncidentTitle').textContent = oprrIncidentInterval(incident);
+        const list = document.getElementById('oprrIncidentVehicles');
+        const status = document.getElementById('oprrIncidentStatus');
+        status.textContent = 'Загружаем ТС…';
+        list.replaceChildren();
+        const { data, error } = await supabaseClient.from('wms_oprr_movement_days')
+            .select('movement_date,operations').gte('movement_date', day)
+            .lte('movement_date', incident.window_ends_at.slice(0, 10));
+        if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrIncident') return;
+        if (error) {
+            status.textContent = 'Не удалось загрузить список ТС.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'secondary-btn';
+            retry.textContent = 'Повторить';
+            retry.addEventListener('click', () => { void loadOprrIncidentVehicles(); });
+            list.appendChild(retry);
+            return;
+        }
+        const vehicles = oprrIncidentVehicles(data || [], incident);
+        status.textContent = formatSeparationDate(day) + ' · Прибыло ТС: ' + vehicles.length + ' · МСК';
+        list.replaceChildren(...vehicles.map(({ record, movement_date }) => {
+            const [hour, ...rest] = String(record.arrival).trim().split(':');
+            const time = [hour.padStart(2, '0'), ...rest].join(':');
+            const datePrefix = movement_date === day ? '' : movement_date.slice(8, 10) + '.' + movement_date.slice(5, 7) + ' ';
+            return oprrAnalyticsRow(record.vehicle_number || 'Номер ТС не указан', datePrefix + time);
+        }));
+        list.scrollTop = 0;
+    }
+
+    function renderOprrArrivalsChart(counts) {
         const max = Math.max(1, ...counts);
         const chart = document.getElementById('oprrArrivalsChart');
         const bars = document.getElementById('oprrArrivalsBars');
         const caption = document.getElementById('oprrChartCaption');
         bars.replaceChildren();
-        caption.textContent = 'Прибытия по часам · за 30 дней';
+        caption.textContent = 'Прибытия по часам';
         counts.forEach((value, hour) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'oprr-chart-bar';
+            button.classList.toggle('is-problem', value >= OPRR_PROBLEM_HOUR_THRESHOLD);
             const label = oprrHourLabel(hour) + ' · ' + value + ' ТС';
             button.title = label;
             button.setAttribute('aria-label', label);
@@ -1504,10 +1630,11 @@
         const list = document.getElementById('oprrMovementDays');
         const status = document.getElementById('oprrMovementStatus');
         list.replaceChildren();
-        document.getElementById('oprrArrivalsChart').hidden = true;
         status.textContent = 'Загружаем движение ТС…';
         const days = oprrLast30Days();
-        const { data, error } = await supabaseClient.rpc('wms_oprr_arrival_analytics');
+        const { data, error } = await supabaseClient.from('wms_oprr_movement_days')
+            .select('movement_date,operation_count,synced_at')
+            .gte('movement_date', days.at(-1)).lte('movement_date', days[0]);
         if (requestId !== oprrRequestId || authUid !== state.user?.authUid || state.pendingScreen !== 'screenOprrMovement') return;
         if (error) {
             status.textContent = 'Не удалось загрузить движение ТС.';
@@ -1521,7 +1648,6 @@
         }
         const counts = new Map(data.map(row => [row.movement_date, row.operation_count]));
         if (data.length) {
-            renderOprrArrivalsChart(data);
             const lastSync = data.map(row => row.synced_at).sort().at(-1);
             const time = new Intl.DateTimeFormat('ru-RU', {
                 timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -1561,6 +1687,7 @@
         const list = document.getElementById('oprrHoursList');
         const status = document.getElementById('oprrHoursStatus');
         document.getElementById('openOprrDayDetailsBtn').disabled = true;
+        document.getElementById('oprrArrivalsChart').hidden = true;
         list.replaceChildren();
         document.getElementById('oprrHoursTitle').textContent = formatSeparationDate(day);
         status.textContent = 'Загружаем записи…';
@@ -1598,8 +1725,8 @@
         const hours = Array.from({ length: 24 }, () => []);
         let withoutTime = 0;
         records.forEach(record => {
-            const match = /^([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.exec((record.arrival || '').trim());
-            if (match) hours[Number(match[1])].push(record);
+            const seconds = oprrArrivalSeconds(record.arrival);
+            if (seconds !== null) hours[Math.floor(seconds / 3600)].push(record);
             else withoutTime++;
         });
         return { hours, withoutTime };
@@ -1625,6 +1752,7 @@
         const subtitle = ['Прибытия по часам'];
         if (stats.withoutTime) subtitle.push('Без времени прибытия: ' + stats.withoutTime);
         document.getElementById('oprrHoursStatus').textContent = subtitle.join(' · ');
+        renderOprrArrivalsChart(stats.hours.map(records => records.length));
         stats.hours.forEach((records, hour) => {
             const button = document.createElement('button');
             button.type = 'button';
@@ -1635,7 +1763,7 @@
             count.className = 'oprr-count';
             count.textContent = String(records.length);
             button.append(label, count);
-            if (records.length > 3) {
+            if (records.length >= OPRR_PROBLEM_HOUR_THRESHOLD) {
                 button.classList.add('is-problem');
                 const note = document.createElement('small');
                 note.textContent = 'Проблемный час';
