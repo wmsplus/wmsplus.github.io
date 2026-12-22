@@ -1504,7 +1504,8 @@
     }
 
     function oprrAnalyticsRow(label, total, onClick) {
-        const row = document.createElement(onClick ? 'button' : 'div');
+        const row = document.createElement('button');
+        row.type = 'button';
         row.className = 'separation-row oprr-incident-row';
         const name = document.createElement('strong');
         name.textContent = label;
@@ -1512,10 +1513,7 @@
         count.className = 'oprr-count';
         count.textContent = total;
         row.append(name, count);
-        if (onClick) {
-            row.type = 'button';
-            row.addEventListener('click', onClick);
-        }
+        row.addEventListener('click', onClick);
         return row;
     }
 
@@ -1591,7 +1589,7 @@
             const [hour, ...rest] = String(record.arrival).trim().split(':');
             const time = [hour.padStart(2, '0'), ...rest].join(':');
             const datePrefix = movement_date === day ? '' : movement_date.slice(8, 10) + '.' + movement_date.slice(5, 7) + ' ';
-            return oprrAnalyticsRow(record.vehicle_number || 'Номер ТС не указан', datePrefix + time);
+            return renderOprrOperation({ ...record, arrival: datePrefix + time });
         }));
         list.scrollTop = 0;
     }
@@ -1893,7 +1891,7 @@
         header.className = 'oprr-operation-header';
         const number = document.createElement('h2');
         number.className = 'oprr-vehicle-name';
-        number.textContent = record.vehicle_number;
+        number.textContent = record.vehicle_number || 'Номер ТС не указан';
         header.appendChild(number);
         if (record.status) {
             const status = document.createElement('span');
