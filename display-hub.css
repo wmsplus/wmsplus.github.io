@@ -20,23 +20,40 @@ h1, h2, h3, p { margin: 0; }
 .hub {
     height: 100dvh;
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: clamp(10px, 1.2vw, 20px);
-    grid-template-areas: "clock chart" "ranks chart" "ranks month";
-    grid-template-rows: clamp(78px, 14vh, 156px) minmax(0, 1fr) clamp(160px, 26vh, 340px);
+    grid-template-columns: minmax(0, 34fr) minmax(0, 36fr) minmax(0, 30fr);
+    --gap: clamp(8px, 1vw, 20px); gap: var(--gap);
+    grid-template-areas: "clock growth shift" "ranks growth shift" "ranks decline shift";
+    grid-template-rows: 14% minmax(0, 1fr) calc(50% - .5 * var(--gap));
     padding: clamp(12px, 1.4vw, 26px);
 }
 .bento { min-width: 0; min-height: 0; padding: clamp(12px, 1.25vw, 24px); background: var(--card); border: 1px solid var(--edge); border-radius: clamp(14px, 1.45vw, 24px); box-shadow: 0 8px 26px #2420380d; }
 .clock { grid-area: clock; display: grid; align-content: center; text-align: center; }
 .clock time { color: var(--accent); font-size: clamp(28px, min(4vw, 6.2vh), 76px); font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -.025em; }
 #hub-date { color: var(--muted); font-size: clamp(11px, min(1.05vw, 1.9vh), 19px); margin-top: .4em; }
-.ranks { grid-area: ranks; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(6px, 1.1vh, 12px); }
-#hub-ranks { min-height: 0; }
-.rank-pages { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); gap: clamp(12px, 2vh, 22px); animation: enter .28s ease both; }
-
-.rank-group, .chart-card, .month-card { min-height: 0; display: flex; flex-direction: column; gap: clamp(4px, .9vh, 10px); }
-.chart-card { grid-area: chart; }
-.month-card { grid-area: month; }
+#hub-ranks {grid-area:ranks}
+#shift {grid-area:shift}
+#growth {grid-area:growth; --tone:#12724a; --wash:#e7f8ef}
+#decline {grid-area:decline; --tone:#b23547; --wash:#fff0f2}
+.hub .bento {padding: min(1vw,1.8vh)}
+.rank-group, .trend {display:flex;flex-direction:column;gap: .9vh}
+.trend .card-heading h2 {color:var(--tone);font-size:clamp(13px,1.35vw,30px)}
+.trend-line {display:grid;grid-template-columns:minmax(0,1fr) repeat(3, 12%) 19%;align-items:center;text-align:right;font-size:clamp(10px,1vw,22px);font-variant-numeric:tabular-nums;padding:0 .55em;gap:.22em}
+.trend-line span:first-child {text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.trend-line.labels {color:var(--muted);font-size:clamp(10px,.9vw,19px)}
+.trend-line.result {flex:1;max-height:8vh;background:var(--wash);border-radius:.6em}
+.trend-line strong {color:var(--tone);font-weight:650}
+.pager {text-align:center}
+#shift.later li:first-child {background:#f7f5fd}
+#shift .rank-list {animation:enter .3s ease both}
+#shift .rank-list li {grid-template-columns:3ch minmax(0,1fr) auto;font-size:clamp(10px,min(.95vw,1.75vh),20px);gap:.38em;padding-inline:.45em}
+.card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.card-heading h2 { font-size: clamp(16px, min(1.55vw, 3vh), 32px); font-weight: 650; letter-spacing: -.025em; }
+.rank-group h2 { font-size: clamp(13px, min(1.18vw, 2.35vh), 24px); }
+.subtitle, .status { color: var(--muted); font-size: clamp(10px, min(.94vw, 1.7vh), 17px); }
+.status { color: var(--accent); }
+.status[data-state="stale"] { color: #92400e; }
+.rank-list {animation:enter .3s ease both}
+#shift .rank-list li {grid-template-columns:3ch minmax(0,1fr) auto;font-size:clamp(10px,min(.95vw,1.75vh),20px);gap:.38em;padding-inline:.45em}
 .card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 .card-heading h2 { font-size: clamp(16px, min(1.55vw, 3vh), 32px); font-weight: 650; letter-spacing: -.025em; }
 .rank-group h2 { font-size: clamp(13px, min(1.18vw, 2.35vh), 24px); }
@@ -52,7 +69,7 @@ h1, h2, h3, p { margin: 0; }
 #hub-month { flex: 1; min-height: 0; }
 
 .rank-list { min-width: 0; min-height: 0; flex: 1; display: grid; align-items: stretch; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: clamp(2px, .4vh, 5px); list-style: none; margin: 0; padding: 0; }
-.month-card .rank-list { height: 100%; }
+
 .rank-list li { min-width: 0; display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: center; gap: .65em; background: #f7f5fd; border-radius: 7px; padding: 0 .7em; font-size: clamp(10px, min(1.03vw, 1.85vh), 20px); line-height: 1.15; }
 .rank-group .rank-list li { max-height: clamp(25px, 5vh, 54px); }
 .rank-list .leader { background: #e4f8e9; }
@@ -65,10 +82,6 @@ h1, h2, h3, p { margin: 0; }
 .rank-list strong { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .employee { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .empty { align-self: stretch; place-self: center; margin: auto; color: var(--muted); text-align: center; font-size: clamp(12px, 1.4vw, 24px); }
-.progress { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 8px; }
-.progress-dot { width: 7px; height: 7px; border-radius: 999px; background: #b7abd9; overflow: hidden; }
-.progress-dot.active { width: 50px; background: var(--edge); }
-.progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transform-origin: left; }
 @keyframes enter { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 
 .upload-body { min-height: 100dvh; padding: clamp(12px, 4vw, 40px); }
@@ -84,14 +97,16 @@ h1, h2, h3, p { margin: 0; }
 .upload .preview { margin: 0; padding-left: 1.4em; overflow-wrap: anywhere; }
 .upload .error { color: #a42626; }
 
-@media (max-width: 650px) and (orientation: portrait) {
-    .hub { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-areas: "clock" "chart" "ranks" "month"; grid-template-rows: 88px 285px 562px 208px; }
-    .rank-list li { font-size: 13px; }
+@media (max-width: 960px) and (orientation: portrait) {
+    .hub { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-areas: "clock" "ranks" "growth" "decline" "shift"; grid-template-rows: 88px 562px 390px 390px 660px; }
+    .hub .bento {padding:12px}
+    .trend-line.result {max-height:60px}
+    .rank-list li, #shift .rank-list li { font-size: 13px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
     .hub { min-height: 520px; }
 }
-@media (prefers-reduced-motion: reduce) { .rank-pages { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #shift .rank-list { animation: none; } }
 .coverage { display: grid; gap: 10px; margin-bottom: 12px; }
 .coverage h2 { font-size: 1.1rem; margin: 0; }
 .coverage p { margin: 0; font-size: .9rem; }

@@ -54,9 +54,9 @@
         auth.hidden = Boolean(session);
         byId("hub-work").hidden = true;
         if (!session) return;
-        const { data, error } = await client.rpc("wms_can_manage_access");
+        const { data, error } = await client.rpc("hub_can_upload");
         if (error || data !== true) {
-            message(error ? "Не удалось проверить доступ." : "Загрузка доступна администраторам СКУД.", true);
+            message(error ? "Не удалось проверить доступ." : "Для загрузки нужен доступ к мобильному приложению.", true);
             return;
         }
         byId("hub-work").hidden = false;
@@ -229,7 +229,7 @@
             const { data, error } = await client.rpc("display_hub_upload_nnla_hours", { p_hours: hours });
             if (error) throw error;
             void loadCoverage();
-            message("Сохранено часов: " + data + ". Дисплей обновится в конце круга.");
+            message("Сохранено часов: " + data + ". Дисплей обновится в течение 30 секунд.");
             hours = [];
             file.value = "";
             byId("hub-conflicts").replaceChildren();

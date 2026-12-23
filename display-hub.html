@@ -6,10 +6,10 @@
     <meta name="theme-color" content="#DED4FF">
     <title>Дисплей-Хаб</title>
     <link rel="icon" href="icon-192.png">
-    <link rel="stylesheet" href="display-hub.css?v=pair48">
+    <link rel="stylesheet" href="display-hub.css?v=trends1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-    <script defer src="display-hub.js?v=pair48"></script>
+    <script defer src="display-hub.js?v=trends1"></script>
 </head>
 <body>
     <section id="pairing"><div class="bento"><div id="pair-code"></div>
@@ -17,27 +17,12 @@
     <main hidden class="hub" aria-label="Дисплей-Хаб">
         <section class="bento clock" aria-label="Московское время">
             <time id="hub-time"></time>
-            <div id="hub-date"></div>
+            <div id="hub-date"></div><span id="hub-status" class="status" role="status"></span>
         </section>
-        <section class="bento ranks" aria-label="Рейтинги сортировки">
-            <div id="hub-ranks"></div>
-            <div id="hub-progress" class="progress" aria-hidden="true"></div>
-        </section>
-        <section class="bento chart-card" aria-labelledby="hourly-title">
-            <div class="card-heading">
-                <h2 id="hourly-title">Сортировка по часам</h2>
-                <span id="hub-status" class="status" role="status">Загрузка…</span>
-            </div>
-            <p id="hub-shift" class="subtitle"></p>
-            <div id="hub-chart" class="chart"></div>
-        </section>
-        <section class="bento month-card" aria-labelledby="month-title">
-            <div class="card-heading">
-                <h2 id="month-title">Топ-5 за месяц</h2>
-                <span id="hub-month-label" class="subtitle"></span>
-            </div>
-            <div id="hub-month"></div>
-        </section>
+        <section class="bento rank-group" id="hub-ranks"></section>
+        <section class="bento trend" id="growth"></section>
+        <section class="bento trend" id="decline"></section>
+        <section class="bento rank-group" id="shift"></section>
     </main>
 </body>
 </html>
