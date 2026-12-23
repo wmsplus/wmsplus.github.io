@@ -454,7 +454,7 @@
     }
 
     function updateProfileScreen() {
-        document.getElementById('hubScan').hidden = !hasMobileFeatureAccess('access_manager');
+        document.getElementById('hubScan').hidden = !hasMobileAppAccess();
         const name = document.getElementById('profileName');
         const id = document.getElementById('profileId');
         const area = document.getElementById('profileArea');
