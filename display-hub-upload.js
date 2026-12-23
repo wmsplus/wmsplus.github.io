@@ -1,0 +1,175 @@
+(() => {
+    "use strict";
+
+    const byId = (id) => document.getElementById(id);
+    const auth = byId("hub-auth");
+    const file = byId("hub-file");
+    const preview = byId("hub-preview");
+    const submit = byId("hub-save");
+    let hours = [];
+    let reading = 0;
+
+    function message(value, error = false) {
+        const node = byId("hub-message");
+        node.textContent = value;
+        node.classList.toggle("error", error);
+    }
+
+    if (!window.supabase) {
+        message("Не удалось загрузить модуль входа. Обновите страницу.", true);
+        return;
+    }
+    const client = window.supabase.createClient("https://bgphllmzmlwurfnbagho.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q");
+
+    async function checkAccess(session) {
+        auth.hidden = Boolean(session);
+        byId("hub-work").hidden = true;
+        if (!session) return;
+        const { data, error } = await client.rpc("wms_can_manage_access");
+        if (error || data !== true) {
+            message(error ? "Не удалось проверить доступ." : "Загрузка доступна администраторам СКУД.", true);
+            return;
+        }
+        byId("hub-work").hidden = false;
+        message("");
+    }
+
+    auth.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const id = byId("hub-user").value.trim();
+        const pass = byId("hub-password");
+        const button = auth.querySelector("button");
+        if (!/^\d+$/.test(id) || !pass.value) return message("Введите ID цифрами и пароль.", true);
+        button.disabled = true;
+        try {
+            const { data, error } = await client.auth.signInWithPassword({ email: id + "@wms.internal", password: pass.value });
+            if (error) message("Не удалось войти. Проверьте ID и пароль.", true);
+            else await checkAccess(data.session);
+        } catch {
+            message("Нет связи с сервером входа.", true);
+        } finally {
+            pass.value = "";
+            button.disabled = false;
+        }
+    });
+
+    function hourKey(raw, date1904) {
+        let parts;
+        if (typeof raw === "number") {
+            const date = XLSX.SSF.parse_date_code(raw, { date1904 });
+            if (date) parts = [date.y, date.m, date.d, date.H, date.M, date.S];
+        } else {
+            const text = String(raw ?? "").trim();
+            const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?$/);
+            const ru = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})[ ,]+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+            if (iso) parts = iso.slice(1).map((value) => Number(value ?? 0));
+            else if (ru) parts = [ru[3], ru[2], ru[1], ru[4], ru[5], ru[6] ?? 0].map(Number);
+        }
+        if (!parts) return null;
+        const [year, month, day, hour, minute, seconds] = parts;
+        const check = new Date(Date.UTC(year, month - 1, day));
+        if (year < 2000 || year > 2100 || check.getUTCFullYear() !== year ||
+            check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day ||
+            hour < 0 || hour > 23 || minute > 59 || seconds > 59) return null;
+        const pad = (value) => String(value).padStart(2, "0");
+        return year + "-" + pad(month) + "-" + pad(day) + "T" + pad(hour) + ":00:00+03:00";
+    }
+
+    function parseWorkbook(buffer) {
+        const book = XLSX.read(buffer, { type: "array", sheetRows: 100002 });
+        const date1904 = Boolean(book.Workbook?.WBProps?.date1904);
+        const names = book.SheetNames.includes("data") ? ["data"] : book.SheetNames;
+        for (const name of names) {
+            const rows = XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, blankrows: true });
+            const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
+            const header = rows.findIndex((row) => {
+                const keys = row.map(normalize);
+                return ["фио", "кол-во товаров", "время пп"].every((key) => keys.includes(key));
+            });
+            if (header < 0) continue;
+            if (rows.length >= 100002) throw new Error("В отчёте больше 100 000 строк. Разделите файл.");
+            const headers = rows[header].map(normalize);
+            const [employeeCol, quantityCol, timeCol] = ["фио", "кол-во товаров", "время пп"].map((key) => headers.indexOf(key));
+            const bins = new Map();
+            for (let i = header + 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row.some((cell) => cell != null && String(cell).trim())) continue;
+                const employee = normalize(row[employeeCol]);
+                const amount = String(row[quantityCol] ?? "").replace(/\s/gu, "");
+                const quantity = /^\d+$/.test(amount) ? Number(amount) : NaN;
+                const hour = hourKey(row[timeCol], date1904);
+                if (!employee || employee.length > 200 || !Number.isSafeInteger(quantity) || quantity > 1e9 || !hour) {
+                    throw new Error("Проверьте ФИО, количество и время ПП в строке " + (i + 1) + ".");
+                }
+                if (Date.parse(hour) > Date.now()) throw new Error("В строке " + (i + 1) + " указан будущий час.");
+                if (!bins.has(hour)) bins.set(hour, new Map());
+                const people = bins.get(hour);
+                people.set(employee, (people.get(employee) || 0) + quantity);
+            }
+            if (!bins.size) throw new Error("В отчёте нет строк с данными.");
+            if (bins.size > 744) throw new Error("За одну загрузку можно сохранить до 744 часов.");
+            return [...bins].sort(([a], [b]) => a.localeCompare(b)).map(([hour_start, people]) => ({
+                hour_start,
+                employees: [...people].map(([employee_key, quantity]) => ({ employee_key, quantity })),
+            }));
+        }
+        throw new Error("Не найдены столбцы «ФИО», «Кол-во товаров» и «Время ПП».");
+    }
+
+    file.addEventListener("change", async () => {
+        const request = ++reading;
+        const chosen = file.files[0];
+        hours = [];
+        submit.disabled = true;
+        preview.replaceChildren();
+        if (!chosen) return message("");
+        message("Читаю отчёт…");
+        try {
+            if (!window.XLSX) throw new Error("Не удалось подключить модуль XLSX. Обновите страницу.");
+            if (!/\.xlsx$/i.test(chosen.name) || chosen.size > 15 * 1024 * 1024) throw new Error("Выберите XLSX-файл до 15 МБ.");
+            const parsed = parseWorkbook(await chosen.arrayBuffer());
+            if (request !== reading) return;
+            hours = parsed;
+            hours.slice(0, 40).forEach(({ hour_start, employees }) => {
+                const li = document.createElement("li");
+                const total = employees.reduce((sum, { quantity }) => sum + quantity, 0);
+                li.textContent = hour_start.slice(0, 10).split("-").reverse().join(".") + " · " +
+                    hour_start.slice(11, 16) + "–" + hour_start.slice(11, 13) + ":59 МСК · " +
+                    total.toLocaleString("ru-RU") + " шт. · сотрудников: " + employees.length;
+                preview.append(li);
+            });
+            if (hours.length > 40) {
+                const li = document.createElement("li");
+                li.textContent = "И ещё часов: " + (hours.length - 40);
+                preview.append(li);
+            }
+            message("Найдено часов: " + hours.length + ". Проверьте интервалы перед загрузкой.");
+            submit.disabled = false;
+        } catch (error) {
+            if (request === reading) message(error.message, true);
+        }
+    });
+
+    submit.addEventListener("click", async () => {
+        if (!hours.length) return;
+        submit.disabled = file.disabled = true;
+        try {
+            const { data, error } = await client.rpc("display_hub_upload_hours", { p_hours: hours });
+            if (error) throw error;
+            message("Сохранено часов: " + data + ". Дисплей обновится в конце круга.");
+            hours = [];
+            file.value = "";
+            preview.replaceChildren();
+        } catch (error) {
+            message("Не удалось сохранить отчёт. " + (error.message || ""), true);
+        } finally {
+            file.disabled = false;
+            submit.disabled = !hours.length;
+        }
+    });
+
+    client.auth.getSession().then(({ data, error }) => {
+        if (error) message("Не удалось восстановить вход.", true);
+        else return checkAccess(data?.session);
+    }).catch(() => message("Нет связи с сервером входа.", true));
+})();

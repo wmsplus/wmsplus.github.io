@@ -1,159 +1,144 @@
 (() => {
     "use strict";
 
-    const api = "https://bgphllmzmlwurfnbagho.supabase.co/rest/v1/rpc/display_hub_slides";
-    // Public project key. RLS exposes only published slides.
+    const api = "https://bgphllmzmlwurfnbagho.supabase.co/rest/v1/rpc/display_hub_bento";
+    // Public project key. The RPC returns display-ready aggregates and aliases.
     const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q";
-    const refreshMs = 20_000;
-    const cacheKey = "wmsplus.display-hub.v2";
-    const slideRoot = document.getElementById("hub-slide");
-    const progressRoot = document.getElementById("hub-progress");
-    const freshness = document.getElementById("hub-freshness");
-    const formatTime = new Intl.DateTimeFormat("ru-RU", {
-        timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    });
-
-    let slides = [];
-    let incoming = null;
-    let activeIndex = 0;
+    const cacheKey = "wmsplus.display-hub.bento.v1";
+    const byId = (id) => document.getElementById(id);
+    const status = byId("hub-status");
+    const ranks = byId("hub-ranks");
+    const progress = byId("hub-progress");
+    const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+    const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full" });
+    const time = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", timeStyle: "medium" });
+    let dashboard;
+    let lastFixed;
+    let mode = 0;
     let deadline = 0;
     let timer;
-    let progressFill;
-    let updatedAt;
     let inFlight = false;
+    let stale = false;
+
+    function tickClock() {
+        const now = new Date();
+        byId("hub-time").textContent = time.format(now);
+        byId("hub-time").dateTime = now.toISOString();
+        byId("hub-date").textContent = date.format(now);
+    }
 
     function html(tag, className, value) {
         const node = document.createElement(tag);
-        if (className) node.className = className;
+        node.className = className;
         if (value !== undefined) node.textContent = value;
         return node;
     }
 
     function svg(tag, attributes = {}, value) {
         const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-        for (const [key, attribute] of Object.entries(attributes)) node.setAttribute(key, attribute);
+        for (const [key, attr] of Object.entries(attributes)) node.setAttribute(key, attr);
         if (value !== undefined) node.textContent = value;
         return node;
     }
 
-    function renderChart(context, entries) {
-        const chart = html("div", "chart");
-        const graphic = svg("svg", { viewBox: "0 0 760 340", role: "img", "aria-label": context.title });
-        const top = 18, bottom = 290, left = 60, right = 724;
-        const values = entries.map(({ value }) => value).filter(Number.isFinite);
-        const low = Math.min(0, ...values);
-        const high = Math.max(1, ...values);
-        const x = (index) => entries.length === 1 ? (left + right) / 2 : left + index / (entries.length - 1) * (right - left);
-        const y = (value) => bottom - (value - low) / (high - low) * (bottom - top);
+    function ranking(items, maxRows) {
+        if (!items.length) return html("p", "empty", "Пока нет данных");
+        const list = html("ol", "rank-list");
+        list.style.setProperty("--rows", Math.min(items.length, maxRows));
+        items.forEach(({ label, value }, i) => {
+            const item = html("li", "");
+            const rank = html("span", "pos", i + 1);
+            rank.setAttribute("aria-hidden", "true");
+            const employee = html("span", "employee", label);
+            employee.title = label;
+            item.append(rank, employee, html("strong", "", number.format(value) + " шт."));
+            list.append(item);
+        });
+        return list;
+    }
+
+    function rankGroup(title, period, items, maxRows) {
+        const section = html("section", "rank-group");
+        const heading = html("div", "card-heading");
+        heading.append(html("h2", "", title), html("span", "subtitle", period));
+        section.append(heading, ranking(items, maxRows));
+        return section;
+    }
+
+    function renderChart(points) {
+        const values = points.filter(({ value }) => Number.isFinite(value));
+        if (!values.length) return html("p", "empty", "Отчёты за смену ещё не загружены");
+        const graphic = svg("svg", { viewBox: "0 0 760 340", role: "img", "aria-label": "Количество отсортированных товаров по часам" });
+        const top = 27, bottom = 290, left = 75, right = 724;
+        const max = Math.max(4, ...values.map(({ value }) => value));
+        const stepSize = Math.ceil(max * 1.08 / 4);
+        const x = (index) => points.length === 1 ? (left + right) / 2 : left + index / (points.length - 1) * (right - left);
+        const y = (value) => bottom - value / (stepSize * 4) * (bottom - top);
         for (let step = 0; step <= 4; step++) {
-            const value = low + (high - low) * step / 4;
+            const value = stepSize * step;
             const row = y(value);
             graphic.append(
                 svg("line", { x1: left, y1: row, x2: right, y2: row, class: "chart-grid" }),
-                svg("text", { x: left - 12, y: row + 5, "text-anchor": "end" }, Number(value.toFixed(1))),
+                svg("text", { x: left - 11, y: row + 5, "text-anchor": "end" }, number.format(value)),
             );
         }
-        const path = entries.map(({ value }, index) => {
-            if (value === null) return "";
-            return (index && entries[index - 1].value !== null ? "L" : "M") + x(index) + " " + y(value);
-        }).join(" ");
-        graphic.append(svg("path", { d: path, pathLength: 1, class: "chart-series" }));
-        entries.forEach(({label, value}, index) => {
-            if (value !== null) {
-                const dot = svg("circle", { cx: x(index), cy: y(value), r: 5, class: "chart-dot" });
-                dot.append(svg("title", {}, label + ": " + value.toLocaleString("ru-RU")));
-                graphic.append(dot);
-            }
-            if (index % Math.ceil(entries.length / 8) === 0 || index === entries.length - 1) {
-                graphic.append(svg("text", { x: x(index), y: 318, "text-anchor": "middle" }, label));
-            }
+        const path = points.map(({ value }, i) => value === null ? "" :
+            (i && points[i - 1].value !== null ? "L" : "M") + x(i) + " " + y(value)).join(" ");
+        graphic.append(svg("path", { d: path, class: "chart-series" }));
+        points.forEach(({label, value}, i) => {
+            graphic.append(svg("text", { x: x(i), y: 318, "text-anchor": "middle" }, label));
+            if (value === null) return;
+            const dot = svg("circle", { cx: x(i), cy: y(value), r: 5, class: "chart-marker" });
+            dot.append(svg("title", {}, label + ": " + number.format(value) + " шт."));
+            graphic.append(dot);
         });
-        chart.append(graphic);
-        return chart;
+        return graphic;
     }
 
-    function parseSlides(rows) {
-        if (!Array.isArray(rows)) throw new Error("Invalid slide response");
-        return rows.flatMap((row) => {
-            const base = row?.payload;
-            if (!row?.slide_key || !row.title || !base) return [];
-            const isChart = row.slide_type === "line";
-            const items = isChart ? base.points : ["metrics", "leaderboard"].includes(row.slide_type) ? base.items : null;
-            if (!Array.isArray(items)) return [];
-            const entries = items.filter((item) => typeof item?.label === "string" &&
-                (isChart ? item.value === null || Number.isFinite(item.value) : ["number", "string"].includes(typeof item.value)));
-            return [{ ...row, entries: entries.slice(0, isChart ? 60 : row.slide_type === "leaderboard" ? 5 : 6) }];
-        });
+    function renderStatus() {
+        status.dataset.state = stale ? "stale" : "ready";
+        status.textContent = stale ? (dashboard ? "Нет связи · сохранённые данные" : "Не удалось загрузить данные")
+            : (dashboard?.demo ? "Демо" : "");
     }
 
-    function showEmpty(message) {
-        slides = [];
-        clearTimeout(timer);
-        deadline = 0;
-        slideRoot.replaceChildren(html("div", "empty", message));
-        progressRoot.replaceChildren();
+    function renderFixed() {
+        const key = JSON.stringify([dashboard.shift_label, dashboard.points, dashboard.month_label, dashboard.month_top]);
+        if (key === lastFixed) return;
+        lastFixed = key;
+        byId("hub-shift").textContent = dashboard.shift_label + " · товаров в час";
+        byId("hub-chart").replaceChildren(renderChart(dashboard.points));
+        byId("hub-month-label").textContent = dashboard.month_label;
+        byId("hub-month").replaceChildren(ranking(dashboard.month_top, 5));
     }
 
-    function showSlide(index) {
-        clearTimeout(timer);
-        if (!slides.length) {
-            showEmpty("Пока нет опубликованных слайдов.");
-            return;
-        }
-
-        activeIndex = index % slides.length;
-        const slide = slides[activeIndex];
-        const content = html("article", "slide-content");
-        content.append(html("h2", "", slide.title));
-        const labels = html("div", "slide-labels");
-        if (typeof slide.payload.subtitle === "string" && slide.payload.subtitle) labels.append(html("p", "subtitle", slide.payload.subtitle));
-        if (slide.payload.demo === true) labels.append(html("span", "demo", "Демо"));
-        if (labels.childElementCount) content.append(labels);
-        if (!slide.entries.length || (slide.slide_type === "line" && slide.entries.every(({value}) => value === null))) {
-            content.append(html("p", "empty", slide.payload.empty || "Отчёт ещё не загружен"));
-        } else if (slide.slide_type === "line") {
-            content.append(renderChart(slide, slide.entries));
-        } else if (slide.slide_type === "leaderboard") {
-            const list = html("ol", "leaderboard");
-            slide.entries.forEach(({ label, value }, index) => {
-                const item = html("li", "");
-                const rank = html("span", "rank", index + 1);
-                rank.setAttribute("aria-hidden", "true");
-                const employee = html("span", "employee", label);
-                employee.title = label;
-                item.append(rank, employee, html("strong", "", Number(value).toLocaleString("ru-RU") + " шт."));
-                list.append(item);
-            });
-            content.append(list);
+    function renderRanks() {
+        const page = html("div", "rank-pages" + (mode ? " shift" : ""));
+        if (mode) {
+            page.append(rankGroup("Топ-20 за смену", dashboard.shift_label, dashboard.shift_top, 10));
         } else {
-            const metrics = html("div", "metrics");
-            for (const { label, value } of slide.entries) {
-                const metric = html("div", "metric");
-                metric.append(html("strong", "", typeof value === "number" ? value.toLocaleString("ru-RU") : value), html("span", "", label));
-                metrics.append(metric);
-            }
-            content.append(metrics);
+            page.append(
+                rankGroup("Топ-10 за час", dashboard.hour_label, dashboard.hour_top, 10),
+                rankGroup("Антитоп-10 за час", dashboard.hour_label, dashboard.hour_bottom, 10),
+            );
         }
-        if (typeof slide.payload.note === "string" && slide.payload.note) content.append(html("p", "slide-note", slide.payload.note));
-        slideRoot.replaceChildren(content);
-        progressRoot.setAttribute("aria-label", "Слайд " + (activeIndex + 1) + " из " + slides.length);
-        progressRoot.replaceChildren(...slides.map((_, index) => {
-            const dot = html("span", "progress-dot" + (index === activeIndex ? " active" : ""));
-            dot.setAttribute("aria-hidden", "true");
-            if (index === activeIndex) {
-                progressFill = html("div", "progress-fill");
-                dot.append(progressFill);
+        ranks.replaceChildren(page);
+    }
+
+    function schedule() {
+        clearTimeout(timer);
+        const duration = Math.max(1, Math.min(120, Number(dashboard.duration_seconds) || 15)) * 1000;
+        deadline = performance.now() + duration;
+        let fill;
+        progress.replaceChildren(...[0, 1].map((i) => {
+            const dot = html("span", "progress-dot" + (i === mode ? " active" : ""));
+            if (i === mode) {
+                fill = html("div", "progress-fill");
+                dot.append(fill);
             }
             return dot;
         }));
-
-        const duration = Math.min(86_400, Math.max(1, Number(slide.duration_seconds) || 15)) * 1000;
-        deadline = performance.now() + duration;
-        // Both the fill and the transition are tied to the same slide deadline.
-        progressFill.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
-            duration: Math.max(1, deadline - performance.now()), fill: "both",
-        });
-        timer = setTimeout(advance, Math.max(0, deadline - performance.now()));
+        fill.animate([{transform:"scaleX(0)"}, {transform:"scaleX(1)"}], { duration, fill:"both" });
+        timer = setTimeout(advance, duration);
     }
 
     function advance() {
@@ -162,21 +147,15 @@
             timer = setTimeout(advance, remaining);
             return;
         }
-        const currentKey = slides[activeIndex]?.slide_key;
-        if (incoming !== null) {
-            slides = incoming;
-            incoming = null;
-        }
-        const current = slides.findIndex((slide) => slide.slide_key === currentKey);
-        showSlide(current + 1);
+        mode = 1 - mode;
+        renderRanks();
+        schedule();
+        if (mode === 0) void refresh();
     }
 
-    function setFreshness(stale) {
-        freshness.dataset.state = stale ? "stale" : "ready";
-        const last = updatedAt ? formatTime.format(updatedAt) + " МСК" : "";
-        freshness.textContent = stale
-            ? (last ? "Нет обновления · данные на " + last : "Источник недоступен")
-            : (last ? "Обновлено в " + last : "Ожидаем данные");
+    function validate(value) {
+        const arrays = ["points", "hour_top", "hour_bottom", "shift_top", "month_top"];
+        return value && arrays.every((key) => Array.isArray(value[key]));
     }
 
     async function refresh() {
@@ -189,49 +168,46 @@
                 signal: AbortSignal.timeout(8_000),
             });
             if (!response.ok) throw new Error("HTTP " + response.status);
-            const rows = await response.json();
-            const next = parseSlides(rows);
-            if (rows.length && !next.length) throw new Error("No recognized slides");
-            updatedAt = newestUpdate(next);
-            try { localStorage.setItem(cacheKey, JSON.stringify(rows)); } catch {}
-            if (slides.length) incoming = next;
-            else {
-                slides = next;
-                showSlide(0);
-            }
-            setFreshness(false);
+            const next = await response.json();
+            if (!validate(next)) throw new Error("Invalid dashboard data");
+            const first = !dashboard;
+            const rankKey = (board) => JSON.stringify(mode ? [board?.shift_label, board?.shift_top] :
+                [board?.hour_label, board?.hour_top, board?.hour_bottom]);
+            const changed = rankKey(dashboard) !== rankKey(next);
+            dashboard = next;
+            try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {}
+            stale = false;
+            renderFixed();
+            if (first || changed) renderRanks();
+            if (first) schedule();
         } catch {
-            if (!slides.length) showEmpty("Не удалось загрузить слайды. Повторим автоматически.");
-            setFreshness(true);
+            stale = true;
         } finally {
             inFlight = false;
+            renderStatus();
+            if (!dashboard) timer = setTimeout(refresh, 15_000);
         }
     }
 
-    function newestUpdate(rows) {
-        const last = Math.max(0, ...rows.map((row) => Date.parse(row.updated_at) || 0));
-        return last ? new Date(last) : null;
-    }
-
+    tickClock();
+    setInterval(tickClock, 1000);
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey));
-        if (Array.isArray(cached)) {
-            slides = parseSlides(cached);
-            updatedAt = newestUpdate(slides);
-            showSlide(0);
-            setFreshness(true);
+        if (validate(cached)) {
+            dashboard = cached;
+            stale = true;
+            renderFixed();
+            renderRanks();
+            renderStatus();
+            schedule();
         }
     } catch {}
     void refresh();
-    setInterval(refresh, refreshMs);
     window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) {
-            if (deadline && performance.now() >= deadline) {
-                clearTimeout(timer);
-                advance();
-            }
-            void refresh();
+        if (!document.hidden && dashboard && performance.now() >= deadline) {
+            clearTimeout(timer);
+            advance();
         }
     });
 })();

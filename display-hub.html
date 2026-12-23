@@ -6,21 +6,34 @@
     <meta name="theme-color" content="#DED4FF">
     <title>Дисплей-Хаб</title>
     <link rel="icon" href="icon-192.png">
-    <link rel="stylesheet" href="display-hub.css?v=sorting">
-    <script defer src="display-hub.js?v=sorting"></script>
+    <link rel="stylesheet" href="display-hub.css?v=bento">
+    <script defer src="display-hub.js?v=bento"></script>
 </head>
 <body>
-    <main class="hub">
-        <header class="hub-header">
-            <h1><img src="icon-192.png" alt="WMS+" width="40" height="40">Дисплей-Хаб</h1>
-            <span id="hub-freshness" class="freshness" role="status">Подключение…</span>
-        </header>
-        <div id="hub-slide" class="slide" aria-label="Текущий слайд">
-            <div class="empty">Загружаем слайды…</div>
-        </div>
-        <footer class="hub-footer">
-            <div id="hub-progress" class="progress"></div>
-        </footer>
+    <main class="hub" aria-label="Дисплей-Хаб">
+        <section class="bento clock" aria-label="Московское время">
+            <time id="hub-time"></time>
+            <div id="hub-date"></div>
+        </section>
+        <section class="bento ranks" aria-label="Рейтинги сортировки">
+            <div id="hub-ranks"></div>
+            <div id="hub-progress" class="progress" aria-hidden="true"></div>
+        </section>
+        <section class="bento chart-card" aria-labelledby="hourly-title">
+            <div class="card-heading">
+                <h2 id="hourly-title">Сортировка по часам</h2>
+                <span id="hub-status" class="status" role="status">Загрузка…</span>
+            </div>
+            <p id="hub-shift" class="subtitle"></p>
+            <div id="hub-chart" class="chart"></div>
+        </section>
+        <section class="bento month-card" aria-labelledby="month-title">
+            <div class="card-heading">
+                <h2 id="month-title">Топ-5 за месяц</h2>
+                <span id="hub-month-label" class="subtitle"></span>
+            </div>
+            <div id="hub-month"></div>
+        </section>
     </main>
 </body>
 </html>

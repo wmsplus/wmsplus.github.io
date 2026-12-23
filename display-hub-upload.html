@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#DED4FF">
+    <title>Загрузка отчёта · Дисплей-Хаб</title>
+    <link rel="icon" href="icon-192.png">
+    <link rel="stylesheet" href="display-hub.css?v=bento">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script defer src="display-hub-upload.js"></script>
+</head>
+<body class="upload-body">
+    <main class="upload">
+        <section class="bento">
+            <h1>Загрузка отчёта сортировки</h1>
+            <a href="display-hub.html">Открыть Дисплей-Хаб</a>
+            <form id="hub-auth">
+                <label for="hub-user">ID сотрудника</label>
+                <input id="hub-user" inputmode="numeric" autocomplete="username" required>
+                <label for="hub-password">Пароль WMS+</label>
+                <input id="hub-password" type="password" autocomplete="current-password" required>
+                <button type="submit">Войти</button>
+            </form>
+            <section id="hub-work" class="bento" hidden>
+                <label for="hub-file">Отчёт XLSX</label>
+                <input id="hub-file" type="file" accept=".xlsx">
+                <p>Часы определяются по «Времени ПП» в МСК. Каждый найденный час заменяет прежнюю выгрузку за этот час целиком. Загружайте полные отчёты за выбранные интервалы.</p>
+                <ul id="hub-preview" class="preview"></ul>
+                <button id="hub-save" type="button" disabled>Сохранить часы</button>
+            </section>
+            <p id="hub-message" role="status"></p>
+        </section>
+    </main>
+</body>
+</html>
