@@ -214,7 +214,7 @@
         const id = await rpc("hub_begin",{p_hash:hex(digest)});
         code.replaceChildren();
         new QRCode(code,{text:"WMS-HUB:1:" + id,width:480,height:480,correctLevel:QRCode.CorrectLevel.M});
-        hint.textContent = "WMS+ · Профиль → Авторизация дисплея · " + id.slice(0,6).toUpperCase();
+        hint.textContent = "";
         key = hex(bytes);
         rotation = setTimeout(() => {
             code.replaceChildren();
@@ -262,7 +262,7 @@
             if (first) schedule();
         } catch {
             stale = true;
-            if (!dashboard) hint.textContent = "Нет связи. Повторяю подключение…";
+            if (!dashboard && !code.childElementCount) hint.textContent = "Нет связи. Повторяю подключение…";
         } finally {
             inFlight = false;
             renderStatus();

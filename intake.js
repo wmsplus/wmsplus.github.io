@@ -2339,8 +2339,7 @@
                 if (raw && /^WMS-HUB:1:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(raw)) {
                     challenge = raw.slice(10);
                     stopCamera();
-                    prompt.textContent = 'Сверьте код ' + challenge.slice(0,6).toUpperCase() +
-                        ' на телевизоре. Разрешить показ ФИО и статистики сортировки на этом дисплее?';
+                    prompt.textContent = 'Разрешить показ ФИО и статистики сортировки на этом дисплее?';
                     approve.hidden = false;
                     return;
                 }
@@ -2377,7 +2376,7 @@
             if (id !== run) return;
             approve.hidden = true;
             prompt.textContent = error ? 'Не удалось подтвердить доступ. Проверьте подключение и права.' :
-                data ? 'Дисплей подключён на 12 часов.' : 'Код истёк или уже использован. Сканируйте новый QR-код.';
+                data ? 'Дисплей подключён на 48 часов.' : 'Код истёк или уже использован. Сканируйте новый QR-код.';
         };
         document.getElementById('hubClose').onclick = () => dialog.close();
         dialog.onclose = () => { run++; stopCamera(); challenge = null; };
