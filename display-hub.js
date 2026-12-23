@@ -8,6 +8,7 @@
     const byId = (id) => document.getElementById(id);
     const status = byId("hub-status");
     const ranks = byId("hub-ranks");
+    const chart = byId("hub-chart");
     const progress = byId("hub-progress");
     const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
     const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full" });
@@ -65,34 +66,47 @@
         return section;
     }
 
-    function renderChart(points) {
+    function renderChart(points, width, height) {
         const values = points.filter(({ value }) => Number.isFinite(value));
         if (!values.length) return html("p", "empty", "Отчёты за смену ещё не загружены");
-        const graphic = svg("svg", { viewBox: "0 0 760 340", role: "img", "aria-label": "Количество отсортированных товаров по часам" });
-        const top = 27, bottom = 290, left = 75, right = 724;
+        const graphic = svg("svg", { viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": "Количество отсортированных товаров по часам" });
         const max = Math.max(4, ...values.map(({ value }) => value));
-        const stepSize = Math.ceil(max * 1.08 / 4);
+        const roughStep = max / 4;
+        const unit = 10 ** Math.floor(Math.log10(roughStep));
+        const stepSize = Math.max(1, ([1, 2, 2.5, 5, 10].find((factor) => factor * unit >= roughStep) || 10) * unit);
+        const ceiling = max * 1.08;
+        const left = Math.min(width * .29, Math.max(39, number.format(ceiling).length * 9 + 12));
+        const top = 11, bottom = Math.max(top + 1, height - 31), right = Math.max(left + 1, width - 26);
         const x = (index) => points.length === 1 ? (left + right) / 2 : left + index / (points.length - 1) * (right - left);
-        const y = (value) => bottom - value / (stepSize * 4) * (bottom - top);
-        for (let step = 0; step <= 4; step++) {
-            const value = stepSize * step;
+        const y = (value) => bottom - value / ceiling * (bottom - top);
+        for (let value = 0; value <= ceiling; value += stepSize) {
             const row = y(value);
             graphic.append(
                 svg("line", { x1: left, y1: row, x2: right, y2: row, class: "chart-grid" }),
-                svg("text", { x: left - 11, y: row + 5, "text-anchor": "end" }, number.format(value)),
+                svg("text", { x: left - 9, y: row + 4, "text-anchor": "end" }, number.format(value)),
             );
         }
         const path = points.map(({ value }, i) => value === null ? "" :
             (i && points[i - 1].value !== null ? "L" : "M") + x(i) + " " + y(value)).join(" ");
         graphic.append(svg("path", { d: path, class: "chart-series" }));
+        const labelStep = Math.max(1, Math.ceil(51 * (points.length - 1) / (right - left)));
         points.forEach(({label, value}, i) => {
-            graphic.append(svg("text", { x: x(i), y: 318, "text-anchor": "middle" }, label));
+            if (i === points.length - 1 || (i % labelStep === 0 && points.length - 1 - i >= labelStep)) {
+                graphic.append(svg("text", { x: x(i), y: bottom + 21, "text-anchor": "middle" }, label));
+            }
             if (value === null) return;
-            const dot = svg("circle", { cx: x(i), cy: y(value), r: 5, class: "chart-marker" });
+            const dot = svg("circle", { cx: x(i), cy: y(value), r: 4, class: "chart-marker" });
             dot.append(svg("title", {}, label + ": " + number.format(value) + " шт."));
             graphic.append(dot);
         });
         return graphic;
+    }
+
+    function drawChart() {
+        if (!dashboard) return;
+        const { width, height } = chart.getBoundingClientRect();
+        if (!width || !height) return;
+        chart.replaceChildren(renderChart(dashboard.points, Math.round(width), Math.round(height)));
     }
 
     function renderStatus() {
@@ -106,7 +120,7 @@
         if (key === lastFixed) return;
         lastFixed = key;
         byId("hub-shift").textContent = dashboard.shift_label + " · товаров в час";
-        byId("hub-chart").replaceChildren(renderChart(dashboard.points));
+        drawChart();
         byId("hub-month-label").textContent = dashboard.month_label;
         byId("hub-month").replaceChildren(ranking(dashboard.month_top, 5));
     }
@@ -190,6 +204,7 @@
     }
 
     tickClock();
+    new ResizeObserver(drawChart).observe(chart);
     setInterval(tickClock, 1000);
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey));
