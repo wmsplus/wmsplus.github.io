@@ -5,7 +5,7 @@
     // Public project key. The RPC returns display-ready aggregates and aliases.
     const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q";
     const client = window.supabase?.createClient(new URL(api).origin, anonKey);
-    const cacheKey = "wmsplus.display-hub.bento.v1";
+    const cacheKey = "wmsplus.display-hub.bento.nnla1";
     const byId = (id) => document.getElementById(id);
     const status = byId("hub-status");
     const ranks = byId("hub-ranks");
@@ -47,13 +47,17 @@
         if (!items.length) return html("p", "empty", "Пока нет данных");
         const list = html("ol", "rank-list");
         list.style.setProperty("--rows", Math.min(items.length, maxRows));
-        items.forEach(({ label, value }, i) => {
-            const item = html("li", "");
-            const rank = html("span", "pos", i + 1);
+        items.forEach(({ label, value, place, tier, gap }, i) => {
+            if (gap) {
+                list.append(html("li", "omitted", "•••"));
+                return;
+            }
+            const item = html("li", tier || "");
+            const rank = html("span", "pos", place ?? i + 1);
             rank.setAttribute("aria-hidden", "true");
             const employee = html("span", "employee", label);
             employee.title = label;
-            item.append(rank, employee, html("strong", "", number.format(value) + " шт."));
+            item.append(rank, employee, html("strong", "", number.format(value) + " ШК"));
             list.append(item);
         });
         return list;
@@ -97,7 +101,7 @@
             }
             if (value === null) return;
             const dot = svg("circle", { cx: x(i), cy: y(value), r: 4, class: "chart-marker" });
-            dot.append(svg("title", {}, label + ": " + number.format(value) + " шт."));
+            dot.append(svg("title", {}, label + ": " + number.format(value) + " ШК"));
             graphic.append(dot);
         });
         return graphic;
@@ -120,21 +124,27 @@
         const key = JSON.stringify([dashboard.shift_label, dashboard.points, dashboard.month_label, dashboard.month_top]);
         if (key === lastFixed) return;
         lastFixed = key;
-        byId("hub-shift").textContent = dashboard.shift_label + " · товаров в час";
+        byId("hub-shift").textContent = dashboard.shift_label + " · ШК в час";
         drawChart();
         byId("hub-month-label").textContent = dashboard.month_label;
         byId("hub-month").replaceChildren(ranking(dashboard.month_top, 5));
     }
 
+    function hourlyRows({ hour_top, hour_bottom, hour_count }) {
+        const rows = hour_top.map((row, i) => ({ ...row, place: i + 1, tier: "leader" }));
+        const tail = hour_bottom.slice(0, Math.max(0, hour_count - rows.length)).reverse();
+        if (hour_count > rows.length + tail.length) rows.push({ gap: true });
+        return rows.concat(tail.map((row, i) => ({
+            ...row, place: hour_count - tail.length + i + 1, tier: "trailing"
+        })));
+    }
+
     function renderRanks() {
         const page = html("div", "rank-pages" + (mode ? " shift" : ""));
         if (mode) {
-            page.append(rankGroup("Топ-20 за смену", dashboard.shift_label, dashboard.shift_top, 20));
+            page.append(rankGroup("За текущую смену", dashboard.shift_label, dashboard.shift_top, 20));
         } else {
-            page.append(
-                rankGroup("Топ-10 за час", dashboard.hour_label, dashboard.hour_top, 10),
-                rankGroup("Антитоп-10 за час", dashboard.hour_label, dashboard.hour_bottom, 10),
-            );
+            page.append(rankGroup("За прошедший час", dashboard.hour_label, hourlyRows(dashboard), 21));
         }
         ranks.replaceChildren(page);
     }
@@ -188,7 +198,7 @@
             if (!validate(next)) throw new Error("Invalid dashboard data");
             const first = !dashboard;
             const rankKey = (board) => JSON.stringify(mode ? [board?.shift_label, board?.shift_top] :
-                [board?.hour_label, board?.hour_top, board?.hour_bottom]);
+                [board?.hour_label, board?.hour_count, board?.hour_top, board?.hour_bottom]);
             const changed = rankKey(dashboard) !== rankKey(next);
             dashboard = next;
             if (!session) try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {}

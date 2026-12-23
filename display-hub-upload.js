@@ -115,16 +115,17 @@
             const normalize = (value) => String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
             const header = rows.findIndex((row) => {
                 const keys = row.map(normalize);
-                return ["фио", "кол-во товаров", "время пп"].every((key) => keys.includes(key));
+                return ["фио", "кол-во товаров", "время пп", "мх"].every((key) => keys.includes(key));
             });
             if (header < 0) continue;
             if (rows.length >= 100002) throw new Error("В отчёте больше 100 000 строк. Разделите файл.");
             const headers = rows[header].map(normalize);
-            const [employeeCol, quantityCol, timeCol] = ["фио", "кол-во товаров", "время пп"].map((key) => headers.indexOf(key));
+            const [employeeCol, quantityCol, timeCol, mxCol] = ["фио", "кол-во товаров", "время пп", "мх"].map((key) => headers.indexOf(key));
             const bins = new Map();
             for (let i = header + 1; i < rows.length; i++) {
                 const row = rows[i];
                 if (!row.some((cell) => cell != null && String(cell).trim())) continue;
+                if (!/^сортировка в коробки ннла\.\d+$/u.test(normalize(row[mxCol]))) continue;
                 const employee = normalize(row[employeeCol]);
                 const amount = String(row[quantityCol] ?? "").replace(/\s/gu, "");
                 const quantity = /^\d+$/.test(amount) ? Number(amount) : NaN;
@@ -137,14 +138,14 @@
                 const people = bins.get(hour);
                 people.set(employee, (people.get(employee) || 0) + quantity);
             }
-            if (!bins.size) throw new Error("В отчёте нет строк с данными.");
+            if (!bins.size) throw new Error("Нет подходящих МХ вида «Сортировка в коробки ННЛА.1».");
             if (bins.size > 744) throw new Error("За одну загрузку можно сохранить до 744 часов.");
             return [...bins].sort(([a], [b]) => a.localeCompare(b)).map(([hour_start, people]) => ({
                 hour_start,
                 employees: [...people].map(([employee_key, quantity]) => ({ employee_key, quantity })),
             }));
         }
-        throw new Error("Не найдены столбцы «ФИО», «Кол-во товаров» и «Время ПП».");
+        throw new Error("Не найдены столбцы «ФИО», «Кол-во товаров», «Время ПП» и «МХ».");
     }
 
     file.addEventListener("change", async () => {
@@ -166,7 +167,7 @@
                 const total = employees.reduce((sum, { quantity }) => sum + quantity, 0);
                 li.textContent = hour_start.slice(0, 10).split("-").reverse().join(".") + " · " +
                     hour_start.slice(11, 16) + "–" + hour_start.slice(11, 13) + ":59 МСК · " +
-                    total.toLocaleString("ru-RU") + " шт. · сотрудников: " + employees.length;
+                    total.toLocaleString("ru-RU") + " ШК · сотрудников: " + employees.length;
                 preview.append(li);
             });
             if (hours.length > 40) {
@@ -185,7 +186,7 @@
         if (!hours.length) return;
         submit.disabled = file.disabled = true;
         try {
-            const { data, error } = await client.rpc("display_hub_upload_hours", { p_hours: hours });
+            const { data, error } = await client.rpc("display_hub_upload_nnla_hours", { p_hours: hours });
             if (error) throw error;
             void loadCoverage();
             message("Сохранено часов: " + data + ". Дисплей обновится в конце круга.");
