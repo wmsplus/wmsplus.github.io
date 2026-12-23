@@ -1,8 +1,15 @@
 :root {
-    color-scheme: dark;
-    font: 16px/1.35 system-ui, sans-serif;
-    color: #f5f4ff;
-    background: #111327;
+    color-scheme: light;
+    --bg: #DED4FF;
+    --card: #fff;
+    --accent: #623CEA;
+    --accent-dark: #242038;
+    --muted: #64748b;
+    --panel: #f5f2ff;
+    --edge: #e4ddfa;
+    font: 16px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--accent-dark);
+    background: var(--bg);
 }
 
 * { box-sizing: border-box; }
@@ -13,13 +20,14 @@ body { margin: 0; overflow: hidden; }
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: clamp(8px, 2.4vh, 30px);
     padding: clamp(12px, 3vw, 52px);
-    background: radial-gradient(ellipse at 87% 2%, #302250 0%, transparent 58%);
+    background: linear-gradient(180deg, var(--bg) 0%, #eceff6 100%);
 }
 .hub-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 18px; flex-wrap: wrap; }
-.hub-header h1 { margin: 0; font-size: clamp(18px, 2.3vw, 34px); letter-spacing: -.035em; }
-.freshness { color: #c6c5dc; font-size: clamp(12px, 1.15vw, 18px); font-variant-numeric: tabular-nums; }
-.freshness[data-state="stale"] { color: #ffd393; }
-.slide { min-width: 0; min-height: 0; display: grid; overflow: hidden; border: 1px solid #ffffff24; border-radius: clamp(14px, 2vw, 32px); background: #1b1e36; }
+.hub-header h1 { display: flex; align-items: center; gap: .55em; margin: 0; font-size: clamp(18px, 2.3vw, 34px); letter-spacing: -.035em; }
+.hub-header img { width: 1.3em; height: 1.3em; border-radius: .26em; }
+.freshness { color: #504866; font-size: clamp(12px, 1.15vw, 18px); font-variant-numeric: tabular-nums; }
+.freshness[data-state="stale"] { color: #92400e; }
+.slide { min-width: 0; min-height: 0; display: grid; overflow: hidden; border: 1px solid var(--edge); border-radius: clamp(16px, 2vw, 28px); background: var(--card); box-shadow: 0 8px 30px #24203812; }
 .slide-content {
     min-width: 0;
     min-height: 0;
@@ -30,27 +38,36 @@ body { margin: 0; overflow: hidden; }
     animation: slide-in .42s ease-out both;
 }
 .slide-content h2 { margin: 0; font-size: clamp(22px, min(5vw, 8vh), 80px); line-height: 1.04; letter-spacing: -.05em; overflow-wrap: anywhere; }
-.subtitle { margin: 0; color: #c6c5dc; font-size: clamp(13px, min(2vw, 3vh), 30px); }
+.slide-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+.subtitle { margin: 0; color: var(--muted); font-size: clamp(13px, min(2vw, 3vh), 30px); }
+.demo { padding: .2em .7em; border-radius: 999px; background: var(--panel); color: var(--accent); font-size: clamp(11px, 1.1vw, 16px); font-weight: 750; }
+.slide-note { margin: 0; color: var(--muted); font-size: clamp(11px, 1.2vw, 16px); }
 .metrics { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: clamp(7px, 1.5vw, 24px); align-content: center; }
-.metric { min-width: 0; padding: clamp(10px, min(2.5vw, 4vh), 34px); border-radius: 18px; background: #2a2b48; }
+.metric { min-width: 0; padding: clamp(10px, min(2.5vw, 4vh), 34px); border-radius: 18px; background: var(--panel); }
 .metric strong, .metric span { display: block; overflow-wrap: anywhere; }
-.metric strong { color: #e6d9ff; font-size: clamp(24px, min(6vw, 10vh), 100px); font-variant-numeric: tabular-nums; line-height: 1; }
-.metric span { margin-top: .5em; color: #dad8ee; font-size: clamp(13px, min(2vw, 3vh), 26px); }
+.metric strong { color: var(--accent); font-size: clamp(24px, min(6vw, 10vh), 100px); font-variant-numeric: tabular-nums; line-height: 1; }
+.metric span { margin-top: .5em; color: var(--muted); font-size: clamp(13px, min(2vw, 3vh), 26px); }
+.leaderboard { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: clamp(4px, 1vh, 12px); list-style: none; margin: 0; padding: 0; }
+.leaderboard li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(8px, 2vw, 24px); padding: 0 clamp(8px, 1.8vw, 26px); border-radius: 12px; background: var(--panel); font-size: clamp(13px, min(3vw, 4.2vh), 42px); }
+.leaderboard li:first-child { background: #ebe3ff; }
+.leaderboard .rank { color: var(--accent); width: 1.4em; text-align: center; font-weight: 750; }
+.employee { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.leaderboard strong { color: var(--accent); font-variant-numeric: tabular-nums; }
 .chart { flex: 1; min-height: 0; display: grid; }
 .chart svg { width: 100%; height: 100%; min-height: 0; }
-.chart text { fill: #c6c5dc; font-size: 15px; }
-.chart-grid { stroke: #ffffff20; stroke-width: 1; }
+.chart text { fill: var(--muted); font-size: 15px; }
+.chart-grid { stroke: var(--edge); stroke-width: 1; }
 .chart-series {
-    fill: none; stroke: #bc9aff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+    fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
     stroke-dasharray: 1; animation: draw-line .9s ease-out both;
 }
-.chart-dot { fill: #e6d9ff; stroke: #1b1e36; stroke-width: 2; }
-.empty { place-self: center; padding: 18px; text-align: center; color: #dad8ee; font-size: clamp(16px, 2vw, 28px); }
+.chart-dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.empty { place-self: center; margin: auto; padding: 18px; text-align: center; color: var(--muted); font-size: clamp(16px, 2vw, 28px); }
 .hub-footer { display: grid; place-items: center; min-height: 12px; }
 .progress { display: flex; gap: 8px; align-items: center; }
-.progress-dot { display: block; width: 8px; height: 8px; border-radius: 50px; background: #ffffff45; }
-.progress-dot.active { width: 68px; overflow: hidden; background: #ffffff25; animation: expand-dot .26s ease-out both; }
-.progress-fill { width: 100%; height: 100%; background: #bc9aff; border-radius: inherit; transform-origin: left; }
+.progress-dot { display: block; width: 8px; height: 8px; border-radius: 999px; background: #b7abd9; }
+.progress-dot.active { width: 68px; overflow: hidden; background: var(--edge); animation: expand-dot .26s ease-out both; }
+.progress-fill { width: 100%; height: 100%; background: var(--accent); border-radius: inherit; transform-origin: left; }
 
 @keyframes slide-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes draw-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

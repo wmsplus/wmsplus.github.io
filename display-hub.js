@@ -1,11 +1,11 @@
 (() => {
     "use strict";
 
-    const api = "https://bgphllmzmlwurfnbagho.supabase.co/rest/v1/display_hub";
+    const api = "https://bgphllmzmlwurfnbagho.supabase.co/rest/v1/rpc/display_hub_slides";
     // Public project key. RLS exposes only published slides.
     const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q";
     const refreshMs = 20_000;
-    const cacheKey = "wmsplus.display-hub.v1";
+    const cacheKey = "wmsplus.display-hub.v2";
     const slideRoot = document.getElementById("hub-slide");
     const progressRoot = document.getElementById("hub-progress");
     const freshness = document.getElementById("hub-freshness");
@@ -19,7 +19,7 @@
     let deadline = 0;
     let timer;
     let progressFill;
-    let checkedAt;
+    let updatedAt;
     let inFlight = false;
 
     function html(tag, className, value) {
@@ -40,8 +40,9 @@
         const chart = html("div", "chart");
         const graphic = svg("svg", { viewBox: "0 0 760 340", role: "img", "aria-label": context.title });
         const top = 18, bottom = 290, left = 60, right = 724;
-        const low = Math.min(0, ...entries.map(({value}) => value));
-        const high = Math.max(1, ...entries.map(({value}) => value));
+        const values = entries.map(({ value }) => value).filter(Number.isFinite);
+        const low = Math.min(0, ...values);
+        const high = Math.max(1, ...values);
         const x = (index) => entries.length === 1 ? (left + right) / 2 : left + index / (entries.length - 1) * (right - left);
         const y = (value) => bottom - (value - low) / (high - low) * (bottom - top);
         for (let step = 0; step <= 4; step++) {
@@ -52,14 +53,17 @@
                 svg("text", { x: left - 12, y: row + 5, "text-anchor": "end" }, Number(value.toFixed(1))),
             );
         }
-        graphic.append(svg("polyline", {
-            points: entries.map(({value}, index) => x(index) + "," + y(value)).join(" "),
-            pathLength: 1, class: "chart-series",
-        }));
+        const path = entries.map(({ value }, index) => {
+            if (value === null) return "";
+            return (index && entries[index - 1].value !== null ? "L" : "M") + x(index) + " " + y(value);
+        }).join(" ");
+        graphic.append(svg("path", { d: path, pathLength: 1, class: "chart-series" }));
         entries.forEach(({label, value}, index) => {
-            const dot = svg("circle", { cx: x(index), cy: y(value), r: 5, class: "chart-dot" });
-            dot.append(svg("title", {}, label + ": " + value));
-            graphic.append(dot);
+            if (value !== null) {
+                const dot = svg("circle", { cx: x(index), cy: y(value), r: 5, class: "chart-dot" });
+                dot.append(svg("title", {}, label + ": " + value.toLocaleString("ru-RU")));
+                graphic.append(dot);
+            }
             if (index % Math.ceil(entries.length / 8) === 0 || index === entries.length - 1) {
                 graphic.append(svg("text", { x: x(index), y: 318, "text-anchor": "middle" }, label));
             }
@@ -74,12 +78,11 @@
             const base = row?.payload;
             if (!row?.slide_key || !row.title || !base) return [];
             const isChart = row.slide_type === "line";
-            const items = isChart ? base.points : row.slide_type === "metrics" ? base.items : null;
+            const items = isChart ? base.points : ["metrics", "leaderboard"].includes(row.slide_type) ? base.items : null;
             if (!Array.isArray(items)) return [];
             const entries = items.filter((item) => typeof item?.label === "string" &&
-                (isChart ? Number.isFinite(item.value) : ["number", "string"].includes(typeof item.value)));
-            if (!entries.length) return [];
-            return [{ ...row, entries: entries.slice(0, isChart ? 60 : 6) }];
+                (isChart ? item.value === null || Number.isFinite(item.value) : ["number", "string"].includes(typeof item.value)));
+            return [{ ...row, entries: entries.slice(0, isChart ? 60 : row.slide_type === "leaderboard" ? 5 : 6) }];
         });
     }
 
@@ -102,11 +105,26 @@
         const slide = slides[activeIndex];
         const content = html("article", "slide-content");
         content.append(html("h2", "", slide.title));
-        if (typeof slide.payload.subtitle === "string" && slide.payload.subtitle) {
-            content.append(html("p", "subtitle", slide.payload.subtitle));
-        }
-        if (slide.slide_type === "line") {
+        const labels = html("div", "slide-labels");
+        if (typeof slide.payload.subtitle === "string" && slide.payload.subtitle) labels.append(html("p", "subtitle", slide.payload.subtitle));
+        if (slide.payload.demo === true) labels.append(html("span", "demo", "Демо"));
+        if (labels.childElementCount) content.append(labels);
+        if (!slide.entries.length || (slide.slide_type === "line" && slide.entries.every(({value}) => value === null))) {
+            content.append(html("p", "empty", slide.payload.empty || "Отчёт ещё не загружен"));
+        } else if (slide.slide_type === "line") {
             content.append(renderChart(slide, slide.entries));
+        } else if (slide.slide_type === "leaderboard") {
+            const list = html("ol", "leaderboard");
+            slide.entries.forEach(({ label, value }, index) => {
+                const item = html("li", "");
+                const rank = html("span", "rank", index + 1);
+                rank.setAttribute("aria-hidden", "true");
+                const employee = html("span", "employee", label);
+                employee.title = label;
+                item.append(rank, employee, html("strong", "", Number(value).toLocaleString("ru-RU") + " шт."));
+                list.append(item);
+            });
+            content.append(list);
         } else {
             const metrics = html("div", "metrics");
             for (const { label, value } of slide.entries) {
@@ -116,6 +134,7 @@
             }
             content.append(metrics);
         }
+        if (typeof slide.payload.note === "string" && slide.payload.note) content.append(html("p", "slide-note", slide.payload.note));
         slideRoot.replaceChildren(content);
         progressRoot.setAttribute("aria-label", "Слайд " + (activeIndex + 1) + " из " + slides.length);
         progressRoot.replaceChildren(...slides.map((_, index) => {
@@ -154,17 +173,17 @@
 
     function setFreshness(stale) {
         freshness.dataset.state = stale ? "stale" : "ready";
-        const last = checkedAt ? formatTime.format(checkedAt) + " МСК" : "";
+        const last = updatedAt ? formatTime.format(updatedAt) + " МСК" : "";
         freshness.textContent = stale
             ? (last ? "Нет обновления · данные на " + last : "Источник недоступен")
-            : "Данные на " + last;
+            : (last ? "Обновлено в " + last : "Ожидаем данные");
     }
 
     async function refresh() {
         if (inFlight) return;
         inFlight = true;
         try {
-            const response = await fetch(api + "?select=slide_key,title,slide_type,payload,duration_seconds,updated_at&is_published=eq.true&order=sort_order.asc,slide_key.asc", {
+            const response = await fetch(api, {
                 headers: { apikey: anonKey, Authorization: "Bearer " + anonKey },
                 cache: "no-store",
                 signal: AbortSignal.timeout(8_000),
@@ -173,8 +192,8 @@
             const rows = await response.json();
             const next = parseSlides(rows);
             if (rows.length && !next.length) throw new Error("No recognized slides");
-            checkedAt = new Date();
-            try { localStorage.setItem(cacheKey, JSON.stringify({ rows, at: checkedAt.toISOString() })); } catch {}
+            updatedAt = newestUpdate(next);
+            try { localStorage.setItem(cacheKey, JSON.stringify(rows)); } catch {}
             if (slides.length) incoming = next;
             else {
                 slides = next;
@@ -189,16 +208,18 @@
         }
     }
 
+    function newestUpdate(rows) {
+        const last = Math.max(0, ...rows.map((row) => Date.parse(row.updated_at) || 0));
+        return last ? new Date(last) : null;
+    }
+
     try {
         const cached = JSON.parse(localStorage.getItem(cacheKey));
-        if (cached) {
-            const at = new Date(cached.at);
-            if (Number.isFinite(at.getTime())) {
-                slides = parseSlides(cached.rows);
-                checkedAt = at;
-                showSlide(0);
-                setFreshness(true);
-            }
+        if (Array.isArray(cached)) {
+            slides = parseSlides(cached);
+            updatedAt = newestUpdate(slides);
+            showSlide(0);
+            setFreshness(true);
         }
     } catch {}
     void refresh();
