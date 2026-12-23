@@ -972,6 +972,12 @@
             animation: none;
         }
     }
+    #hubScan[hidden], #hubDialog [hidden] {display:none!important}
+    #screenProfile .profile-card {overflow-y:auto}
+    #hubDialog {width:min(90vw,390px);border:none;border-radius:22px;padding:22px;color:#242038;text-align:center}
+    #hubDialog::backdrop {background:#24184088;backdrop-filter:blur(6px)}
+    #hubDialog video {width:100%;max-height:46dvh;border-radius:14px;background:#242038}
+    #hubApprove {background:#623cea;color:white}
 </style>
 </head>
 <body>
@@ -1083,6 +1089,13 @@
     </div>
 </section>
 
+<dialog id="hubDialog" aria-labelledby="hubTitle">
+    <h1 id="hubTitle">Авторизация дисплея</h1>
+    <video id="hubCamera" playsinline muted></video>
+    <p id="hubPrompt" role="status"></p>
+    <button class="secondary-btn" id="hubApprove" type="button" hidden>Разрешить на 12 часов</button>
+    <button class="secondary-btn" id="hubClose" type="button">Закрыть</button>
+</dialog>
 <section id="screenProfile" class="screen">
     <div class="screen-card profile-card">
         <div class="profile-avatar" aria-hidden="true">W+</div>
@@ -1091,6 +1104,7 @@
         <p id="profileArea" class="profile-area">Участок не выбран</p>
         <button id="profileChangeAreaBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">📍</span><span>Сменить участок</span><span class="settings-chevron" aria-hidden="true">›</span></button>
         <button id="profileNotificationsBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔔</span><span>Уведомления</span><span class="settings-chevron" aria-hidden="true">›</span></button>
+        <button type="button" class="profile-settings-btn" hidden id="hubScan"><span>📺</span>Авторизация дисплея<span class="settings-chevron">›</span></button>
         <button id="profilePasswordBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔐</span><span>Сменить пароль</span><span class="settings-chevron" aria-hidden="true">›</span></button>
         <button id="profileLogoutBtn" class="secondary-btn is-danger" type="button">Выйти из аккаунта</button>
     </div>
@@ -1567,6 +1581,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=20261221-oprr-incident-cards"></script>
+<script src="intake.js?v=hub-pair1"></script>
 </body>
 </html>

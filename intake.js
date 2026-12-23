@@ -454,6 +454,7 @@
     }
 
     function updateProfileScreen() {
+        document.getElementById('hubScan').hidden = !hasMobileFeatureAccess('access_manager');
         const name = document.getElementById('profileName');
         const id = document.getElementById('profileId');
         const area = document.getElementById('profileArea');
@@ -2313,6 +2314,76 @@
             openProtectedScreen(state.pendingScreen);
         });
     });
+    {
+        const dialog = document.getElementById('hubDialog');
+        const video = document.getElementById('hubCamera');
+        const prompt = document.getElementById('hubPrompt');
+        const approve = document.getElementById('hubApprove');
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d', {willReadFrequently:true});
+        let run = 0, timeout, challenge;
+        function stopCamera() {
+            clearTimeout(timeout);
+            video.srcObject?.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+            video.hidden = true;
+        }
+        function scan(id) {
+            if (id !== run || !dialog.open) return;
+            if (video.readyState >= 2 && video.videoWidth) {
+                canvas.width = Math.min(800,video.videoWidth);
+                canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+                context.drawImage(video,0,0,canvas.width,canvas.height);
+                const image = context.getImageData(0,0,canvas.width,canvas.height);
+                const raw = jsQR(image.data,image.width,image.height)?.data;
+                if (raw && /^WMS-HUB:1:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(raw)) {
+                    challenge = raw.slice(10);
+                    stopCamera();
+                    prompt.textContent = 'Сверьте код ' + challenge.slice(0,6).toUpperCase() +
+                        ' на телевизоре. Разрешить показ ФИО и статистики сортировки на этом дисплее?';
+                    approve.hidden = false;
+                    return;
+                }
+                if (raw) prompt.textContent = 'Нужен QR-код с экрана Дисплея-Хаба.';
+            }
+            timeout = setTimeout(() => scan(id),150);
+        }
+        document.getElementById('hubScan').onclick = async () => {
+            const id = ++run;
+            approve.hidden = true;
+            approve.disabled = false;
+            challenge = null;
+            prompt.textContent = 'Наведите камеру на QR-код телевизора.';
+            dialog.showModal();
+            try {
+                if (!window.jsQR) throw new Error();
+                const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+                if (id !== run || !dialog.open) return stream.getTracks().forEach(track => track.stop());
+                video.hidden = false;
+                video.srcObject = stream;
+                await video.play();
+                scan(id);
+            } catch {
+                if (id !== run) return;
+                stopCamera();
+                prompt.textContent = 'Не удалось запустить сканер. Проверьте доступ к камере и откройте заново.';
+            }
+        };
+        approve.onclick = async () => {
+            if (!challenge || approve.disabled) return;
+            const id = run;
+            approve.disabled = true;
+            const {data,error} = await supabaseClient.rpc('hub_approve',{p_code:challenge}).abortSignal(AbortSignal.timeout(12000));
+            if (id !== run) return;
+            approve.hidden = true;
+            prompt.textContent = error ? 'Не удалось подтвердить доступ. Проверьте подключение и права.' :
+                data ? 'Дисплей подключён на 12 часов.' : 'Код истёк или уже использован. Сканируйте новый QR-код.';
+        };
+        document.getElementById('hubClose').onclick = () => dialog.close();
+        dialog.onclose = () => { run++; stopCamera(); challenge = null; };
+        document.addEventListener('visibilitychange', () => { if (document.hidden && dialog.open) dialog.close(); });
+    }
+
     document.getElementById('profileLogoutBtn').addEventListener('click', () => {
         if (window.confirm('Выйти из аккаунта на этом устройстве?')) void signOut();
     });

@@ -104,3 +104,8 @@ h1, h2, h3, p { margin: 0; }
     #coverage-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
     #hub-work { padding: 0; border: 0; box-shadow: none; }
 }
+#pairing { min-height:100vh; display:grid; place-items:center; text-align:center; }
+#pairing .bento { padding: 4vmin; }
+#pair-code img, #pair-code canvas { width:48vmin; height:48vmin; margin:auto; }
+#pair-text { margin: 4vmin 0 0; font-size:clamp(16px,2.4vmin,32px); }
+#hub-conflicts select { display:block; width:100%; padding:10px; margin:5px 0; border:1px solid var(--edge); border-radius:10px; }

@@ -5,7 +5,7 @@
     // Public project key. The RPC returns display-ready aggregates and aliases.
     const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q";
     const client = window.supabase?.createClient(new URL(api).origin, anonKey);
-    const cacheKey = "wmsplus.display-hub.bento.nnla1";
+    const deviceKey = "wmsplus.hub.device";
     const byId = (id) => document.getElementById(id);
     const status = byId("hub-status");
     const ranks = byId("hub-ranks");
@@ -183,56 +183,100 @@
         return value && arrays.every((key) => Array.isArray(value[key]));
     }
 
+    const hub = document.querySelector(".hub");
+    const pairing = byId("pairing");
+    const code = byId("pair-code");
+    const hint = byId("pair-text");
+    const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2,"0")).join("");
+    let key = sessionStorage.getItem(deviceKey);
+    let expiry, poll, rotation;
+    function lock() {
+        clearTimeout(timer);
+        clearTimeout(expiry);
+        dashboard = lastFixed = null;
+        mode = 0;
+        hub.hidden = true;
+        pairing.hidden = false;
+        ranks.replaceChildren();
+        byId("hub-month").replaceChildren();
+        chart.replaceChildren();
+        sessionStorage.removeItem(deviceKey);
+        key = null;
+    }
+    async function rpc(name, args) {
+        const {data,error} = await client.rpc(name,args).abortSignal(AbortSignal.timeout(10000));
+        if (error) throw error;
+        return data;
+    }
+    async function startPair() {
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+        const id = await rpc("hub_begin",{p_hash:hex(digest)});
+        code.replaceChildren();
+        new QRCode(code,{text:"WMS-HUB:1:" + id,width:480,height:480,correctLevel:QRCode.CorrectLevel.M});
+        hint.textContent = "WMS+ · Профиль → Авторизация дисплея · " + id.slice(0,6).toUpperCase();
+        key = hex(bytes);
+        rotation = setTimeout(() => {
+            code.replaceChildren();
+            hint.textContent = "Обновление QR…";
+            void refresh();
+        },120000);
+    }
     async function refresh() {
         if (inFlight) return;
         inFlight = true;
+        clearTimeout(poll);
         try {
-            const session = (await client?.auth.getSession())?.data?.session;
-            const response = await fetch(session ? api.replace("display_hub_bento", "display_hub_staff_board") : api, {
-                headers: { apikey: anonKey, Authorization: "Bearer " + (session?.access_token || anonKey) },
-                cache: "no-store",
-                signal: AbortSignal.timeout(8_000),
-            });
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            const next = await response.json();
+            const session = (await client.auth.getSession()).data.session;
+            let next = session && await rpc("display_hub_staff_board",{});
+            let remaining = 120;
+            if (!next) {
+                const result = key && await rpc("hub_read",{p_key:key});
+                if (!result) {
+                    lock();
+                    clearTimeout(rotation);
+                    await startPair();
+                    return;
+                }
+                if (result.pending) return;
+                next = result.board;
+                remaining = Math.min(120,result.remaining);
+                sessionStorage.setItem(deviceKey,key);
+            }
+            clearTimeout(rotation);
+            clearTimeout(expiry);
+            expiry = setTimeout(() => { lock(); void refresh(); },remaining*1000);
+            code.replaceChildren();
+            pairing.hidden = true;
+            hub.hidden = false;
             if (!validate(next)) throw new Error("Invalid dashboard data");
             const first = !dashboard;
             const rankKey = (board) => JSON.stringify(mode ? [board?.shift_label, board?.shift_top] :
                 [board?.hour_label, board?.hour_count, board?.hour_top, board?.hour_bottom]);
             const changed = rankKey(dashboard) !== rankKey(next);
             dashboard = next;
-            if (!session) try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {}
+
             stale = false;
             renderFixed();
             if (first || changed) renderRanks();
             if (first) schedule();
         } catch {
             stale = true;
+            if (!dashboard) hint.textContent = "Нет связи. Повторяю подключение…";
         } finally {
             inFlight = false;
             renderStatus();
-            if (!dashboard) timer = setTimeout(refresh, 15_000);
+            if (!dashboard) poll = setTimeout(refresh, 4000);
         }
     }
 
     client?.auth.onAuthStateChange(event => {
-        if (event === "SIGNED_OUT") location.reload();
+        if (event === "SIGNED_OUT") { lock(); location.reload(); }
         if (event === "SIGNED_IN") void refresh();
     });
     tickClock();
     new ResizeObserver(drawChart).observe(chart);
     setInterval(tickClock, 1000);
-    try {
-        const cached = JSON.parse(localStorage.getItem(cacheKey));
-        if (validate(cached)) {
-            dashboard = cached;
-            stale = true;
-            renderFixed();
-            renderRanks();
-            renderStatus();
-            schedule();
-        }
-    } catch {}
     void refresh();
     window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", () => {

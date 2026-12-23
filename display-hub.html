@@ -6,12 +6,15 @@
     <meta name="theme-color" content="#DED4FF">
     <title>Дисплей-Хаб</title>
     <link rel="icon" href="icon-192.png">
-    <link rel="stylesheet" href="display-hub.css?v=nnla1">
+    <link rel="stylesheet" href="display-hub.css?v=pair1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script defer src="display-hub.js?v=nnla1"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script defer src="display-hub.js?v=pair1"></script>
 </head>
 <body>
-    <main class="hub" aria-label="Дисплей-Хаб">
+    <section id="pairing"><div class="bento"><div id="pair-code"></div>
+        <p id="pair-text" role="status">Подключение…</p></div></section>
+    <main hidden class="hub" aria-label="Дисплей-Хаб">
         <section class="bento clock" aria-label="Московское время">
             <time id="hub-time"></time>
             <div id="hub-date"></div>

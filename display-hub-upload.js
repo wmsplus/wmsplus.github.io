@@ -150,33 +150,71 @@
 
     file.addEventListener("change", async () => {
         const request = ++reading;
-        const chosen = file.files[0];
+        const chosen = [...file.files];
+        const conflicts = byId("hub-conflicts");
+        conflicts.replaceChildren();
         hours = [];
         submit.disabled = true;
         preview.replaceChildren();
-        if (!chosen) return message("");
+        if (!chosen.length) return message("");
         message("Читаю отчёт…");
         try {
             if (!window.XLSX) throw new Error("Не удалось подключить модуль XLSX. Обновите страницу.");
-            if (!/\.xlsx$/i.test(chosen.name) || chosen.size > 15 * 1024 * 1024) throw new Error("Выберите XLSX-файл до 15 МБ.");
-            const parsed = parseWorkbook(await chosen.arrayBuffer());
-            if (request !== reading) return;
-            hours = parsed;
-            hours.slice(0, 40).forEach(({ hour_start, employees }) => {
-                const li = document.createElement("li");
-                const total = employees.reduce((sum, { quantity }) => sum + quantity, 0);
-                li.textContent = hour_start.slice(0, 10).split("-").reverse().join(".") + " · " +
-                    hour_start.slice(11, 16) + "–" + hour_start.slice(11, 13) + ":59 МСК · " +
-                    total.toLocaleString("ru-RU") + " ШК · сотрудников: " + employees.length;
-                preview.append(li);
-            });
-            if (hours.length > 40) {
-                const li = document.createElement("li");
-                li.textContent = "И ещё часов: " + (hours.length - 40);
-                preview.append(li);
+            const batches = new Map();
+            for (const [index, report] of chosen.entries()) {
+                message("Читаю " + (index + 1) + " из " + chosen.length + " · " + report.name);
+                try {
+                    if (!/\.xlsx$/i.test(report.name) || report.size > 15 * 1024 * 1024) throw new Error("Нужен XLSX до 15 МБ.");
+                    const buffer = await report.arrayBuffer();
+                    if (request !== reading) return;
+                    for (const row of parseWorkbook(buffer)) {
+                        const options = batches.get(row.hour_start) || new Map();
+                        row.employees.sort((a,b) => a.employee_key.localeCompare(b.employee_key));
+                        options.set(JSON.stringify(row.employees), { row, name: report.name });
+                        batches.set(row.hour_start, options);
+                    }
+                } catch (error) { throw new Error(report.name + " · " + error.message); }
             }
-            message("Найдено часов: " + hours.length + ". Проверьте интервалы перед загрузкой.");
-            submit.disabled = false;
+            if (batches.size > 744) throw new Error("За одну загрузку можно сохранить до 744 часов.");
+            const selected = new Map();
+            function update() {
+                hours = [...selected.values()].sort((a,b) => a.hour_start.localeCompare(b.hour_start));
+                preview.replaceChildren();
+                hours.slice(0, 40).forEach(({ hour_start, employees }) => {
+                    const li = document.createElement("li");
+                    const total = employees.reduce((sum, { quantity }) => sum + quantity, 0);
+                    li.textContent = hour_start.slice(0, 10).split("-").reverse().join(".") + " · " +
+                        hour_start.slice(11, 16) + "–" + hour_start.slice(11, 13) + ":59 МСК · " +
+                        total.toLocaleString("ru-RU") + " ШК · сотрудников: " + employees.length;
+                    preview.append(li);
+                });
+                if (hours.length > 40) {
+                    const li = document.createElement("li");
+                    li.textContent = "И ещё часов: " + (hours.length - 40);
+                    preview.append(li);
+                }
+                submit.disabled = selected.size !== batches.size;
+                message(submit.disabled ? "Выберите файл для каждого спорного часа." :
+                    "Файлов: " + chosen.length + " · Уникальных часов: " + hours.length + ". Проверьте интервалы перед загрузкой.");
+            }
+            for (const [hour, variants] of batches) {
+                const options = [...variants.values()];
+                if (options.length === 1) { selected.set(hour, options[0].row); continue; }
+                const label = document.createElement("label");
+                label.textContent = hour.slice(0,16).replace("T"," ") + " МСК";
+                const select = document.createElement("select");
+                select.add(new Option("Выберите выгрузку", ""));
+                options.forEach(({name,row},i) => select.add(new Option(name + " · " +
+                    row.employees.reduce((n,e) => n + e.quantity,0) + " ШК", i)));
+                select.onchange = () => {
+                    if (select.value === "") selected.delete(hour);
+                    else selected.set(hour, options[select.value].row);
+                    update();
+                };
+                label.append(select);
+                conflicts.append(label);
+            }
+            update();
         } catch (error) {
             if (request === reading) message(error.message, true);
         }
@@ -185,6 +223,8 @@
     submit.addEventListener("click", async () => {
         if (!hours.length) return;
         submit.disabled = file.disabled = true;
+        const selectors = byId("hub-conflicts").querySelectorAll("select");
+        selectors.forEach(el => el.disabled = true);
         try {
             const { data, error } = await client.rpc("display_hub_upload_nnla_hours", { p_hours: hours });
             if (error) throw error;
@@ -192,11 +232,13 @@
             message("Сохранено часов: " + data + ". Дисплей обновится в конце круга.");
             hours = [];
             file.value = "";
+            byId("hub-conflicts").replaceChildren();
             preview.replaceChildren();
         } catch (error) {
             message("Не удалось сохранить отчёт. " + (error.message || ""), true);
         } finally {
             file.disabled = false;
+            selectors.forEach(el => el.disabled = false);
             submit.disabled = !hours.length;
         }
     });
