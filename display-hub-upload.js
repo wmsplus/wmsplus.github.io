@@ -21,6 +21,35 @@
     }
     const client = window.supabase.createClient("https://bgphllmzmlwurfnbagho.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q");
 
+    let coverageRequest = 0;
+    async function loadCoverage() {
+        const request = ++coverageRequest;
+        const summary = byId("coverage-summary");
+        const grid = byId("coverage-grid");
+        try {
+            const { data, error } = await client.rpc("display_hub_coverage").abortSignal(AbortSignal.timeout(15000));
+            if (request !== coverageRequest) return;
+            if (error || data?.length !== 24) throw new Error();
+            const count = data.filter(row => row.loaded).length;
+            summary.textContent = "Есть выгрузка — " + count + " · Нет выгрузки — " + (24 - count);
+            grid.replaceChildren(...data.map(({ slot, loaded }) => {
+                const cell = document.createElement("div");
+                const date = document.createElement("small");
+                const [day, hour] = slot.split(" ");
+                date.textContent = day;
+                cell.className = loaded ? "present" : "missing";
+                cell.title = slot + (loaded ? " · Есть выгрузка" : " · Нет выгрузки");
+                cell.setAttribute("aria-label", cell.title);
+                cell.append(date, (loaded ? "✓ " : "× ") + hour);
+                return cell;
+            }));
+        } catch {
+            if (request !== coverageRequest) return;
+            grid.replaceChildren();
+            summary.textContent = "Не удалось проверить выгрузки. Повторю через минуту.";
+        }
+    }
+
     async function checkAccess(session) {
         auth.hidden = Boolean(session);
         byId("hub-work").hidden = true;
@@ -31,6 +60,8 @@
             return;
         }
         byId("hub-work").hidden = false;
+        void loadCoverage();
+        setInterval(loadCoverage, 60000);
         message("");
     }
 
@@ -156,6 +187,7 @@
         try {
             const { data, error } = await client.rpc("display_hub_upload_hours", { p_hours: hours });
             if (error) throw error;
+            void loadCoverage();
             message("Сохранено часов: " + data + ". Дисплей обновится в конце круга.");
             hours = [];
             file.value = "";

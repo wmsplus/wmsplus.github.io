@@ -4,6 +4,7 @@
     const api = "https://bgphllmzmlwurfnbagho.supabase.co/rest/v1/rpc/display_hub_bento";
     // Public project key. The RPC returns display-ready aggregates and aliases.
     const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJncGhsbG16bWx3dXJmbmJhZ2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NTQwNzIsImV4cCI6MjA3ODUzMDA3Mn0.a1_Wbtpbs9P-_UDqwjGqAIjvwK5WbT_M3B7g5BHtR2Q";
+    const client = window.supabase?.createClient(new URL(api).origin, anonKey);
     const cacheKey = "wmsplus.display-hub.bento.v1";
     const byId = (id) => document.getElementById(id);
     const status = byId("hub-status");
@@ -128,7 +129,7 @@
     function renderRanks() {
         const page = html("div", "rank-pages" + (mode ? " shift" : ""));
         if (mode) {
-            page.append(rankGroup("Топ-20 за смену", dashboard.shift_label, dashboard.shift_top, 10));
+            page.append(rankGroup("Топ-20 за смену", dashboard.shift_label, dashboard.shift_top, 20));
         } else {
             page.append(
                 rankGroup("Топ-10 за час", dashboard.hour_label, dashboard.hour_top, 10),
@@ -176,8 +177,9 @@
         if (inFlight) return;
         inFlight = true;
         try {
-            const response = await fetch(api, {
-                headers: { apikey: anonKey, Authorization: "Bearer " + anonKey },
+            const session = (await client?.auth.getSession())?.data?.session;
+            const response = await fetch(session ? api.replace("display_hub_bento", "display_hub_staff_board") : api, {
+                headers: { apikey: anonKey, Authorization: "Bearer " + (session?.access_token || anonKey) },
                 cache: "no-store",
                 signal: AbortSignal.timeout(8_000),
             });
@@ -189,7 +191,7 @@
                 [board?.hour_label, board?.hour_top, board?.hour_bottom]);
             const changed = rankKey(dashboard) !== rankKey(next);
             dashboard = next;
-            try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {}
+            if (!session) try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {}
             stale = false;
             renderFixed();
             if (first || changed) renderRanks();
@@ -203,6 +205,10 @@
         }
     }
 
+    client?.auth.onAuthStateChange(event => {
+        if (event === "SIGNED_OUT") location.reload();
+        if (event === "SIGNED_IN") void refresh();
+    });
     tickClock();
     new ResizeObserver(drawChart).observe(chart);
     setInterval(tickClock, 1000);

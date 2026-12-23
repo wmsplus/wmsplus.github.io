@@ -53,7 +53,6 @@ h1, h2, h3, p { margin: 0; }
 
 .rank-list { min-width: 0; min-height: 0; flex: 1; display: grid; align-items: stretch; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: clamp(2px, .4vh, 5px); list-style: none; margin: 0; padding: 0; }
 .month-card .rank-list { height: 100%; }
-.shift .rank-list { grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(6px, 1vw, 16px); }
 .rank-list li { min-width: 0; display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; align-items: center; gap: .65em; background: #f7f5fd; border-radius: 7px; padding: 0 .7em; font-size: clamp(10px, min(1.03vw, 1.85vh), 20px); line-height: 1.15; }
 .rank-group .rank-list li { max-height: clamp(25px, 5vh, 54px); }
 .rank-list li:first-child { background: #eee8ff; }
@@ -84,9 +83,20 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 650px) and (orientation: portrait) {
     .hub { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-areas: "clock" "chart" "ranks" "month"; grid-template-rows: 88px 285px 562px 208px; }
     .rank-list li { font-size: 13px; }
-    .shift .rank-list li { padding-inline: .4em; gap: .35em; font-size: 11px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
     .hub { min-height: 520px; }
 }
 @media (prefers-reduced-motion: reduce) { .rank-pages { animation: none; } }
+.coverage { display: grid; gap: 10px; margin-bottom: 12px; }
+.coverage h2 { font-size: 1.1rem; margin: 0; }
+.coverage p { margin: 0; font-size: .9rem; }
+#coverage-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; }
+#coverage-grid div { text-align: center; padding: 7px 0; border-radius: 9px; font: 600 14px/1.4 system-ui; font-variant-numeric: tabular-nums; }
+#coverage-grid small { display: block; font-weight: 400; }
+.present { color: #10613b; background: #dff8eb; }
+.missing { color: #a32336; background: #ffe6eb; }
+@media (max-width: 550px) {
+    #coverage-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #hub-work { padding: 0; border: 0; box-shadow: none; }
+}
