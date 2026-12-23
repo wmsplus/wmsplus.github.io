@@ -114,7 +114,22 @@
     const code = byId("pair-code");
     const hint = byId("pair-text");
     const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2,"0")).join("");
-    let key = sessionStorage.getItem(deviceKey);
+    function storedKey() {
+        try { return localStorage.getItem(deviceKey) || sessionStorage.getItem(deviceKey); }
+        catch { return null; }
+    }
+    let key = storedKey();
+    let paired = Boolean(key);
+    let validUntil = 0;
+    function remember() {
+        paired = true;
+        try {
+            localStorage.setItem(deviceKey,key);
+            sessionStorage.removeItem(deviceKey);
+        } catch {
+            try { sessionStorage.setItem(deviceKey,key); } catch {}
+        }
+    }
     let expiry, poll, rotation;
     function lock() {
         clearTimeout(timer);
@@ -125,13 +140,18 @@
         pairing.hidden = false;
         ranks.replaceChildren();
         for (const id of ["growth","decline","shift"]) byId(id).replaceChildren();
-        sessionStorage.removeItem(deviceKey);
+        validUntil = 0;
         key = null;
+        paired = false;
     }
     async function rpc(name, args) {
-        const {data,error} = await client.rpc(name,args).abortSignal(AbortSignal.timeout(10000));
-        if (error) throw error;
-        return data;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(),10000);
+        try {
+            const {data,error} = await client.rpc(name,args).abortSignal(controller.signal);
+            if (error) throw error;
+            return data;
+        } finally { clearTimeout(timeout); }
     }
     async function startPair() {
         const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -147,34 +167,61 @@
             void refresh();
         },120000);
     }
+    function expireBoard() {
+        if (!validUntil || Date.now() < validUntil) return;
+        const credential = paired && key;
+        lock();
+        if (credential) { key = credential; paired = true; }
+        hint.textContent = "Проверка доступа…";
+        void refresh();
+    }
     async function refresh() {
         if (inFlight) return;
         inFlight = true;
         clearTimeout(poll);
         try {
-            const session = (await client.auth.getSession()).data.session;
-            let next = session && await rpc("display_hub_staff_board",{});
+            const started = Date.now();
+            let next;
             let remaining = 120;
+            if (key) {
+                const result = await rpc("hub_read",{p_key:key});
+                if (result?.pending) return;
+                if (result === null) {
+                    // Only a definitive server rejection invalidates the device credential.
+                    for (const name of ["localStorage","sessionStorage"]) {
+                        try {
+                            const store = window[name];
+                            if (store.getItem(deviceKey) === key) store.removeItem(deviceKey);
+                        } catch {}
+                    }
+                    lock();
+                    key = storedKey();
+                    if (key) { paired = true; return; }
+                } else {
+                    if (!(result?.remaining > 0)) throw new Error();
+                    next = result.board;
+                    remaining = result.remaining;
+                    remember();
+                }
+            }
             if (!next) {
-                const result = key && await rpc("hub_read",{p_key:key});
-                if (!result) {
+                const session = (await client.auth.getSession()).data.session;
+                if (session) next = await rpc("display_hub_staff_board",{});
+                if (!next) {
                     lock();
                     clearTimeout(rotation);
                     await startPair();
                     return;
                 }
-                if (result.pending) return;
-                next = result.board;
-                remaining = Math.min(120,result.remaining);
-                sessionStorage.setItem(deviceKey,key);
             }
+            if (!["hours","growth","decline","hour_top","hour_bottom","shift_top"].every(k => Array.isArray(next[k]))) throw new Error();
             clearTimeout(rotation);
             clearTimeout(expiry);
-            expiry = setTimeout(() => { lock(); void refresh(); },remaining*1000);
+            validUntil = started + remaining*1000;
+            expiry = setTimeout(expireBoard, Math.max(0,validUntil-Date.now()));
             code.replaceChildren();
             pairing.hidden = true;
             hub.hidden = false;
-            if (!["hours","growth","decline","hour_top","hour_bottom","shift_top"].every(k => Array.isArray(next[k]))) throw new Error();
             stale = false;
             if (JSON.stringify(next) === JSON.stringify(dashboard)) return;
             if (dashboard?.shift_label !== next.shift_label) page = 0;
@@ -194,7 +241,7 @@
     }
 
     client?.auth.onAuthStateChange(event => {
-        if (event === "SIGNED_OUT") { lock(); location.reload(); }
+        if (event === "SIGNED_OUT" && !paired) { lock(); location.reload(); }
         if (event === "SIGNED_IN") void refresh();
     });
     tickClock();
@@ -202,7 +249,11 @@
     setInterval(tickClock, 1000);
     void refresh();
     window.addEventListener("online", refresh);
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) void refresh();
-    });
+    function resume() {
+        if (document.hidden) return;
+        expireBoard();
+        void refresh();
+    }
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
 })();
