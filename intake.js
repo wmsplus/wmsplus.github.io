@@ -493,6 +493,22 @@
                 item.append(p);
             }
             root.append(item);
+            return item;
+        }
+        function action(panel,id,operation,title,question) {
+            const btn=document.createElement('button');
+            btn.className='deviceAction '+operation;
+            btn.textContent=title;
+            btn.onclick=async()=>{
+                if(!allowedDevices() || !confirm(question)) return;
+                btn.disabled=true;
+                const result=await supabaseClient.rpc('report_command',{target:id,operation});
+                if(result.error || !result.data) {
+                    alert(result.error?'Ошибка отправки команды':operation==='logout'?'Сессия уже завершена':'Сервер недоступен или команда уже отправлена');
+                }
+                await deviceData();
+            };
+            panel.append(btn);
         }
         if(!more) {
             info.replaceChildren();
@@ -500,7 +516,7 @@
             for(const row of data.servers||[]) {
                 const s=row.stats, off=row.offline;
                 const power=({0:'от батареи',1:'от сети'})[s.ac]||'нет датчика';
-                card(info,row.name+' · '+(off?'Нет связи':'На связи'),[
+                const server=card(info,row.name+' · '+(off?'Нет связи':'На связи'),[
                     'Сигнал '+deviceTime(row.seen)+' МСК',
                     off?'Текущее питание и сеть неизвестны':'Питание: '+power+' · Интернет доступен',
                     'Замер: '+(s.speed?s.speed+' Мбит/с':'—')+' · '+deviceTime(s.measured),
@@ -508,8 +524,28 @@
                     'Последняя выгрузка: '+deviceTime(s.upload),
                     ...(s.slot?['Час отчёта: '+deviceTime(s.slot)]:[])
                 ],off?'bad':'good');
+                const cmd=row.command;
+                if(cmd) {
+                    const status=document.createElement('div');
+                    const labels={queued:'в очереди',sent:'ожидает запуска',running:'выполняется',failed:'ошибка, проверьте журнал',done:'выполнено',expired:'нет подтверждения'};
+                    status.textContent=(cmd.action==='restart'?'Перезапуск':'Догрузка')+' · '+deviceTime(cmd.created)+' · '+labels[cmd.status];
+                    server.append(status);
+                }
+                if(s.control!==1) server.append('Обновите Reports Edge до 2.9');
+                else if(!off) {
+                    action(server,row.id,'restart','Перезапустить парсер','Остановить текущую задачу выгрузки на '+row.name+' и запустить заново?');
+                    action(server,row.id,'backfill','Догрузить за 24 часа','Проверить и загрузить пропущенные часы на '+row.name+'?');
+                }
             }
-            card(info,'Мои дисплеи · '+(data.screens||[]).length,(data.screens||[]).map(d=>'ТВ '+d.name.toUpperCase()+' · сигнал '+deviceTime(d.seen)+' · доступ до '+deviceTime(d.expires)));
+            const screens=data.screens||[];
+            const title=document.createElement('h3');
+            title.textContent='Мои дисплеи · '+screens.length;
+            info.append(title);
+            for(const d of screens) {
+                const name='ТВ '+d.name.toUpperCase();
+                const tv=card(info,name,['Последний сигнал · '+deviceTime(d.seen),'Доступ до '+deviceTime(d.expires)]);
+                action(tv,d.id,'logout','Завершить сеанс','Завершить доступ '+name+'? Для входа потребуется новый QR.');
+            }
         }
         if(auto && document.getElementById('deviceHistory').children.length>50) return;
         const history=document.getElementById('deviceHistory');
