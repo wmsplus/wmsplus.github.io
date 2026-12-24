@@ -50,6 +50,11 @@
         }
     }
 
+    window.reportLoginStatus = async needed => {
+        const {data,error} = await client.rpc("reports_login_request",{needed}).abortSignal(AbortSignal.timeout(12000));
+        return !error && data === true;
+    };
+
     async function checkAccess(session) {
         auth.hidden = Boolean(session);
         byId("hub-work").hidden = true;

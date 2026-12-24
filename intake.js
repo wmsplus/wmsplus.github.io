@@ -453,7 +453,20 @@
         el.textContent = name ? 'Привет, ' + name : 'Привет!';
     }
 
+    async function reportAlert() {
+        const node = document.getElementById("reportsAlert");
+        if (!state.user || !hasMobileFeatureAccess("mobile_server_auth")) {
+            node.hidden = true;
+            return;
+        }
+        const {data,error} = await supabaseClient.rpc("reports_pending");
+        node.hidden = !data || !!error || !hasMobileFeatureAccess("mobile_server_auth");
+        if (!node.hidden) node.textContent = "Авторизация сервера · " + notificationDate(data) +
+            " — проверьте вход WB на сервере. Откройте Reports Edge и выберите пункт 1.";
+    }
+    setInterval(() => { if (!document.hidden) void reportAlert(); },60000);
     function updateProfileScreen() {
+        void reportAlert();
         document.getElementById('hubScan').hidden = !hasMobileAppAccess();
         const name = document.getElementById('profileName');
         const id = document.getElementById('profileId');
