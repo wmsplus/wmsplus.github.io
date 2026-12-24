@@ -978,6 +978,16 @@
     #hubDialog::backdrop {background:#24184088;backdrop-filter:blur(6px)}
     #hubDialog video {width:100%;max-height:46dvh;border-radius:14px;background:#242038}
     #hubApprove {background:#623cea;color:white}
+#deviceButton[hidden],#serverSetting[hidden],#deviceMore[hidden]{display:none!important}
+#screenNotifications .notifications-card{overflow-y:auto}
+#devicesDialog{width:min(94vw,480px);max-height:85dvh;border:0;border-radius:22px;padding:0 16px 18px;color:#242038;overscroll-behavior:contain}
+#devicesDialog::backdrop{background:#25144566;backdrop-filter:blur(6px)}
+#devicesDialog form{display:flex;position:sticky;top:0;align-items:center;justify-content:space-between;font-size:20px;padding:16px 0;background:white}
+#devicesDialog form button{border:0;border-radius:50%;width:36px;height:36px;font-size:22px;background:#eeeaff;color:#623cea}
+.deviceItem{padding:14px;border-radius:16px;background:#f4f1ff;line-height:1.55;font-size:13px;margin:0 0 10px;overflow-wrap:anywhere}
+.deviceItem strong{display:block;font-size:15px;margin-bottom:5px}
+.deviceItem.good strong{color:#087547}
+.deviceItem.bad{background:#fff0ef;color:#912d34}
 </style>
 </head>
 <body>
@@ -1096,6 +1106,12 @@
     <button class="secondary-btn" id="hubApprove" type="button" hidden>Разрешить на 48 часов</button>
     <button class="secondary-btn" id="hubClose" type="button">Закрыть</button>
 </dialog>
+<dialog id="devicesDialog">
+<form method="dialog"><strong>Устройства</strong><button aria-label="Закрыть">×</button></form>
+<div id="deviceInfo">Подключение…</div>
+<h3>Журнал ошибок · МСК</h3><div id="deviceHistory"></div>
+<button id="deviceMore" class="secondary-btn" hidden>Показать ещё</button>
+</dialog>
 <section id="screenProfile" class="screen">
     <div class="screen-card profile-card">
         <div class="profile-avatar" aria-hidden="true">W+</div>
@@ -1104,6 +1120,7 @@
         <p id="profileArea" class="profile-area">Участок не выбран</p>
         <button id="profileChangeAreaBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">📍</span><span>Сменить участок</span><span class="settings-chevron" aria-hidden="true">›</span></button>
         <button id="profileNotificationsBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔔</span><span>Уведомления</span><span class="settings-chevron" aria-hidden="true">›</span></button>
+        <button id="deviceButton" hidden class="profile-settings-btn" type="button">🖥️ Устройства<span class="settings-chevron">›</span></button>
         <p id="reportsAlert" role="status" hidden style="background:#fff1cf;padding:12px;border-radius:12px;color:#794505"></p>
         <button type="button" class="profile-settings-btn" hidden id="hubScan"><span>📺</span>Авторизация дисплея<span class="settings-chevron">›</span></button>
         <button id="profilePasswordBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔐</span><span>Сменить пароль</span><span class="settings-chevron" aria-hidden="true">›</span></button>
@@ -1122,6 +1139,11 @@
             <span class="home-menu-copy"><span id="pushSetupTitle" class="home-menu-title">Включить уведомления</span><span id="pushSetupNote" class="home-menu-note">Получайте тестовые уведомления WMS+</span></span>
         </button>
         <div id="pushStatus" class="home-push-status" role="status" aria-live="polite"></div>
+        <div id="serverSetting" class="oprr-notification-setting" hidden>
+            <div class="oprr-notification-toggle"><strong>Сервер отчётов</strong>
+            <button type="button" class="ios-switch" role="switch" aria-label="Сервер отчётов" aria-checked="false" id="serverSwitch"><span>Выкл</span><span class="ios-switch-track"></span></button></div>
+            <div class="home-push-status" id="srvStatus"></div>
+        </div>
         <div id="oprrNotificationSetting" class="oprr-notification-setting" hidden>
             <div class="oprr-notification-toggle">
                 <strong id="oprrNotificationLabel">Инциденты ОПРР</strong>
@@ -1582,6 +1604,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=server-auth1"></script>
+<script src="intake.js?v=devices1"></script>
 </body>
 </html>

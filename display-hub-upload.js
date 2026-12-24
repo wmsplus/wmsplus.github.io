@@ -50,6 +50,10 @@
         }
     }
 
+    window.registerReportsServer = async (p_hash,p_label) => {
+        const {data,error}=await client.rpc("report_register",{p_hash,p_label});
+        return !error && data===true;
+    };
     window.reportLoginStatus = async needed => {
         const {data,error} = await client.rpc("reports_login_request",{needed}).abortSignal(AbortSignal.timeout(12000));
         return !error && data === true;

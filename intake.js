@@ -453,6 +453,97 @@
         el.textContent = name ? 'Привет, ' + name : 'Привет!';
     }
 
+    const devices = document.getElementById('devicesDialog');
+    const deviceButton = document.getElementById('deviceButton');
+    const serverSwitch = document.getElementById('serverSwitch');
+    const serverSetting = document.getElementById('serverSetting');
+    const allowedDevices = () => hasMobileFeatureAccess('mobile_server_auth');
+    let cursor = null, deviceGeneration = 0;
+    function deviceAccess() {
+        deviceButton.hidden = serverSetting.hidden = !allowedDevices();
+        if (deviceButton.hidden && devices.open) devices.close();
+    }
+    function deviceTime(value) {
+        return value ? new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
+    }
+    async function deviceData(enabled=null, more=false, auto=false) {
+        if (!allowedDevices()) return;
+        const gen=++deviceGeneration;
+        const {data,error}=await supabaseClient.rpc('report_devices',{p_enabled:enabled,p_before:more?cursor:null});
+        if(gen!==deviceGeneration || !allowedDevices()) return;
+        const info=document.getElementById('deviceInfo');
+        if(error || !data) {
+            info.textContent='Не удалось обновить устройства';
+            document.getElementById('srvStatus').textContent='Ошибка проверки доступа';
+            return;
+        }
+        serverSwitch.setAttribute('aria-checked',String(data.enabled));
+        serverSwitch.firstElementChild.textContent=data.enabled?'Вкл':'Выкл';
+        document.getElementById('srvStatus').textContent='Питание, связь и ошибки выгрузок · все подключённые устройства';
+        if(!devices.open) return;
+        function card(root,title,lines,kind='') {
+            const item=document.createElement('article');
+            item.className='deviceItem '+kind;
+            const name=document.createElement('strong');
+            name.textContent=title;
+            item.append(name);
+            for(const line of lines) {
+                const p=document.createElement('div');
+                p.textContent=line;
+                item.append(p);
+            }
+            root.append(item);
+        }
+        if(!more) {
+            info.replaceChildren();
+            if(!data.servers?.length) card(info,'Reports Edge',['Нет подключённых серверов']);
+            for(const row of data.servers||[]) {
+                const s=row.stats, off=row.offline;
+                const power=({0:'от батареи',1:'от сети'})[s.ac]||'нет датчика';
+                card(info,row.name+' · '+(off?'Нет связи':'На связи'),[
+                    'Сигнал '+deviceTime(row.seen)+' МСК',
+                    off?'Текущее питание и сеть неизвестны':'Питание: '+power+' · Интернет доступен',
+                    'Замер: '+(s.speed?s.speed+' Мбит/с':'—')+' · '+deviceTime(s.measured),
+                    'Парсер: '+(off?'неизвестно':(!s.checked || Date.now()-Date.parse(s.checked)>12*60000?'нет свежих проверок':s.state))+' · '+deviceTime(s.checked),
+                    'Последняя выгрузка: '+deviceTime(s.upload),
+                    ...(s.slot?['Час отчёта: '+deviceTime(s.slot)]:[])
+                ],off?'bad':'good');
+            }
+            card(info,'Мои дисплеи · '+(data.screens||[]).length,(data.screens||[]).map(d=>'ТВ '+d.name.toUpperCase()+' · сигнал '+deviceTime(d.seen)+' · доступ до '+deviceTime(d.expires)));
+        }
+        if(auto && document.getElementById('deviceHistory').children.length>50) return;
+        const history=document.getElementById('deviceHistory');
+        if(!more) history.replaceChildren();
+        const errors=data.errors||[];
+        for(const e of errors) card(history,e.label+' · '+deviceTime(e.happened),[e.message],'bad');
+        if(!history.children.length) history.textContent='Ошибок пока нет';
+        cursor=errors.at(-1)?.seq;
+        document.getElementById('deviceMore').hidden=errors.length<50;
+    }
+    deviceButton.onclick=()=>{
+        if(!allowedDevices() || devices.open) return;
+        devices.showModal();
+        void deviceData();
+    };
+    devices.onclose=()=>{
+        document.getElementById('deviceInfo').replaceChildren();
+        document.getElementById('deviceHistory').replaceChildren();
+    };
+    document.getElementById('deviceMore').onclick=()=>deviceData(null,true);
+    serverSwitch.onclick=async()=>{
+        const enable=serverSwitch.getAttribute('aria-checked')!=='true';
+        serverSwitch.disabled=true;
+        try {
+            if(enable) {
+                if(!pushSupported()) throw Error();
+                await subscribePushDevice(await Notification.requestPermission());
+            }
+            await deviceData(enable);
+        } catch {document.getElementById('srvStatus').textContent='Проверьте разрешение на уведомления и запуск с главного экрана.';}
+        finally {serverSwitch.disabled=false;}
+    };
+    setInterval(()=>{ if(devices.open && !document.hidden) void deviceData(null,false,true); },30000);
+    window.addEventListener('hashchange',()=>{if(location.hash==='#devices' && allowedDevices()) deviceButton.click();});
     async function reportAlert() {
         const node = document.getElementById("reportsAlert");
         if (!state.user || !hasMobileFeatureAccess("mobile_server_auth")) {
@@ -466,6 +557,11 @@
     }
     setInterval(() => { if (!document.hidden) void reportAlert(); },60000);
     function updateProfileScreen() {
+        deviceAccess();
+        if (location.hash==='#devices' && allowedDevices()) {
+            history.replaceState(null,'',location.pathname);
+            deviceButton.click();
+        }
         void reportAlert();
         document.getElementById('hubScan').hidden = !hasMobileAppAccess();
         const name = document.getElementById('profileName');
@@ -688,6 +784,7 @@
     }
 
     function clearProfile() {
+        devices.close();
         localStorage.removeItem(LS_MOBILE_USER);
         localStorage.removeItem(LS_AREA);
         // Remove the pre-auth identity cache too, so an older installation
@@ -892,7 +989,7 @@
             if (state.pendingScreen === 'screenViolations') void loadWeeklyViolators(true);
             if (['screenSeparations', 'screenSeparationDetail'].includes(state.pendingScreen)) void loadSeparationRequests(true);
             if (state.pendingScreen === 'screenNotificationInbox') void loadNotifications();
-            if (state.pendingScreen === 'screenNotifications') void loadOprrNotificationPreference();
+            if (state.pendingScreen === 'screenNotifications') { void loadOprrNotificationPreference(); void deviceData(); }
             if (state.pendingScreen === 'screenOprrMovement') void loadOprrMovement();
             if (state.pendingScreen === 'screenOprrAnalytics') void loadOprrAnalytics();
             if (state.pendingScreen === 'screenOprrIncidentDay') renderOprrIncidentDay();
