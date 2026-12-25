@@ -547,6 +547,8 @@
             panel.append(btn);
         }
         if(!more) {
+            const {data:latest}=await supabaseClient.rpc('report_latest');
+            if(!devices.open || gen!==deviceGeneration || !allowedDevices()) return;
             info.replaceChildren();
             if(!data.servers?.length) card(info,'Reports Edge',['Нет подключённых серверов']);
             for(const row of data.servers||[]) {
@@ -560,12 +562,19 @@
                     'Последняя выгрузка: '+deviceTime(s.upload),
                     ...(s.slot?['Час отчёта: '+deviceTime(s.slot)]:[])
                 ],off?'bad':'good');
+                const update=s.updater===1 && latest && latest.localeCompare(s.version,'en',{numeric:true})>0;
+                const version=document.createElement('div');
+                version.textContent='Reports Edge '+(s.version||'—')+(s.updater!==1?' · Установите 2.11 на ПК':!latest?' · Нет данных о версиях':update?' · Доступна '+latest:' · Актуальная версия');
+                server.append(version);
                 probeControl(server,row);
+                if(update && !off && !(row.command?.action==='update' && ['queued','running','sent'].includes(row.command.status))) {
+                    action(server,row.id,'update','Обновить до '+latest,'Установить подписанное обновление Reports Edge на '+row.name+'? Новая версия запустится при следующей проверке.');
+                }
                 const cmd=row.command;
                 if(cmd) {
                     const status=document.createElement('div');
                     const labels={queued:'в очереди',sent:'ожидает запуска',running:'выполняется',failed:'ошибка, проверьте журнал',done:'выполнено',expired:'нет подтверждения'};
-                    status.textContent=(cmd.action==='restart'?'Перезапуск':'Догрузка')+' · '+deviceTime(cmd.created)+' · '+labels[cmd.status];
+                    status.textContent=(cmd.action==='update'?'Обновление':cmd.action==='restart'?'Перезапуск':'Догрузка')+' · '+deviceTime(cmd.created)+' · '+labels[cmd.status];
                     server.append(status);
                 }
                 if(s.control!==1) server.append('Обновите Reports Edge до 2.9');
