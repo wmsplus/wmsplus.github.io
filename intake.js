@@ -459,6 +459,42 @@
     const serverSetting = document.getElementById('serverSetting');
     const allowedDevices = () => hasMobileFeatureAccess('mobile_server_auth');
     let cursor = null, deviceGeneration = 0;
+    const probes = new Map();
+    function probeControl(server,row) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='deviceAction';
+        const pending=probes.get(row.id);
+        let note='';
+        if(pending) {
+            if(pending.id && row.probe===pending.id && row.response) {
+                note='ПК ответил · '+new Date(row.response).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК';
+                probes.delete(row.id);
+            } else if(Date.now()>pending.until) {
+                note='За 2 минуты ПК не ответил';
+                probes.delete(row.id);
+            }
+            if(note) pending.result=note;
+        }
+        button.disabled=probes.has(row.id);
+        button.textContent=button.disabled?'Жду новый сигнал ПК…':'Проверить соединение';
+        button.onclick=async()=>{
+            if(!allowedDevices() || probes.has(row.id)) return;
+            button.disabled=true;
+            button.textContent='Жду новый сигнал ПК…';
+            const check={until:Date.now()+120000};
+            probes.set(row.id,check);
+            const {data,error}=await supabaseClient.rpc('report_probe',{target:row.id});
+            if(error || !data) {
+                probes.delete(row.id);
+                alert('Не удалось запросить проверку. Проверьте соединение телефона.');
+            } else check.id=data;
+            if(devices.open) void deviceData(null,false,true);
+        };
+        server.append(button);
+        if(note) server.append(note);
+    }
+    setInterval(()=>{if(devices.open && probes.size && !document.hidden) void deviceData(null,false,true);},6000);
     function deviceAccess() {
         deviceButton.hidden = serverSetting.hidden = !allowedDevices();
         if (deviceButton.hidden && devices.open) devices.close();
@@ -516,14 +552,15 @@
             for(const row of data.servers||[]) {
                 const s=row.stats, off=row.offline;
                 const power=({0:'от батареи',1:'от сети'})[s.ac]||'нет датчика';
-                const server=card(info,row.name+' · '+(off?'Нет связи':'На связи'),[
+                const server=card(info,row.name+' · '+(off?'Нет связи':row.late?'Сигнал задерживается':'На связи'),[
                     'Сигнал '+deviceTime(row.seen)+' МСК',
-                    off?'Текущее питание и сеть неизвестны':'Питание: '+power+' · Интернет доступен',
+                    off||row.late?'Текущее питание и сеть неизвестны':'Питание: '+power+' · Интернет доступен',
                     'Замер: '+(s.speed?s.speed+' Мбит/с':'—')+' · '+deviceTime(s.measured),
                     'Парсер: '+(off?'неизвестно':(!s.checked || Date.now()-Date.parse(s.checked)>12*60000?'нет свежих проверок':s.state))+' · '+deviceTime(s.checked),
                     'Последняя выгрузка: '+deviceTime(s.upload),
                     ...(s.slot?['Час отчёта: '+deviceTime(s.slot)]:[])
                 ],off?'bad':'good');
+                probeControl(server,row);
                 const cmd=row.command;
                 if(cmd) {
                     const status=document.createElement('div');
@@ -562,6 +599,7 @@
         void deviceData();
     };
     devices.onclose=()=>{
+        probes.clear();
         document.getElementById('deviceInfo').replaceChildren();
         document.getElementById('deviceHistory').replaceChildren();
     };

@@ -991,6 +991,7 @@
 .deviceAction{display:block;width:100%;margin-top:9px;border:1px solid #ded5fa;border-radius:12px;padding:11px;background:white;color:#5834d9;font:600 14px system-ui}
 .deviceAction.logout{color:#bd2236;border-color:#ffcdd2}
 .deviceAction:disabled{opacity:.5}
+.profile-settings-btn > span:first-child { flex:0 0 20px; text-align:center; }
 </style>
 </head>
 <body>
@@ -1123,7 +1124,7 @@
         <p id="profileArea" class="profile-area">Участок не выбран</p>
         <button id="profileChangeAreaBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">📍</span><span>Сменить участок</span><span class="settings-chevron" aria-hidden="true">›</span></button>
         <button id="profileNotificationsBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔔</span><span>Уведомления</span><span class="settings-chevron" aria-hidden="true">›</span></button>
-        <button id="deviceButton" hidden class="profile-settings-btn" type="button">🖥️ Устройства<span class="settings-chevron">›</span></button>
+        <button id="deviceButton" hidden class="profile-settings-btn" type="button"><span aria-hidden="true">🖥️</span><span>Устройства</span><span class="settings-chevron">›</span></button>
         <p id="reportsAlert" role="status" hidden style="background:#fff1cf;padding:12px;border-radius:12px;color:#794505"></p>
         <button type="button" class="profile-settings-btn" hidden id="hubScan"><span>📺</span>Авторизация дисплея<span class="settings-chevron">›</span></button>
         <button id="profilePasswordBtn" class="profile-settings-btn" type="button"><span aria-hidden="true">🔐</span><span>Сменить пароль</span><span class="settings-chevron" aria-hidden="true">›</span></button>
@@ -1607,6 +1608,6 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="intake.js?v=devices2"></script>
+<script src="intake.js?v=health1"></script>
 </body>
 </html>
