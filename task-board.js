@@ -2,7 +2,7 @@
 window.WmsTaskBoard = {
     connect({ client, getArea, openScreen }) {
         const table = 'wms_board_tasks';
-        const columns = 'id,author_name,area,title,description,status,created_at';
+        const columns = 'id,author_name,area,title,description,status,created_at,deadline_at';
         const labels = { new: 'Новая', in_progress: 'В работе', done: 'Выполнена' };
         const dateFormat = new Intl.DateTimeFormat('ru-RU', {
             day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
@@ -12,6 +12,7 @@ window.WmsTaskBoard = {
         const form = element('boardTaskForm');
         const titleInput = element('boardTaskTitle');
         const descriptionInput = element('boardTaskDescription');
+        const deadlineInput = element('boardTaskDeadline');
         const submit = element('submitBoardTaskBtn');
         const formStatus = element('boardTaskFormStatus');
         const list = element('myBoardTasks');
@@ -39,6 +40,29 @@ window.WmsTaskBoard = {
             container.scrollTop = scroll;
         }
 
+        function deadlineOrder(a, b) {
+            const left = a.deadline_at ? Date.parse(a.deadline_at) : Infinity;
+            const right = b.deadline_at ? Date.parse(b.deadline_at) : Infinity;
+            if (left !== right) return left - right;
+            return Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id);
+        }
+
+        function updateCountdown(node, now) {
+            const remaining = Number(node.dataset.taskDeadline) - now;
+            const minutes = Math.ceil(Math.abs(remaining) / 60000);
+            const overdue = remaining < 0;
+            const text = (overdue ? '−' : '') + Math.floor(minutes / 60) + ' ч '
+                + String(minutes % 60).padStart(2, '0') + ' мин';
+            if (node.textContent !== text) node.textContent = text;
+            node.dataset.overdue = String(overdue);
+        }
+
+        function updateCountdowns() {
+            if (!view || document.hidden) return;
+            const now = Date.now();
+            document.querySelectorAll('[data-task-deadline]').forEach(node => updateCountdown(node, now));
+        }
+
         function renderTask(task, feed) {
             const card = document.createElement('article');
             card.className = 'task-card';
@@ -52,6 +76,23 @@ window.WmsTaskBoard = {
             const meta = [feed.tablet ? task.author_name : '', task.area, dateFormat.format(new Date(task.created_at))]
                 .filter(Boolean).join(' · ');
             card.appendChild(textNode('p', meta, 'task-meta'));
+            const deadline = document.createElement('p');
+            deadline.className = 'task-deadline';
+            if (task.deadline_at) {
+                const date = new Date(task.deadline_at);
+                if (task.status !== 'done') {
+                    const countdown = textNode('strong', '', 'task-countdown');
+                    countdown.dataset.taskDeadline = String(date.getTime());
+                    updateCountdown(countdown, Date.now());
+                    deadline.appendChild(countdown);
+                }
+                const label = textNode('time', 'До ' + dateFormat.format(date) + ' МСК');
+                label.dateTime = task.deadline_at;
+                deadline.appendChild(label);
+            } else {
+                deadline.textContent = 'Без дедлайна';
+            }
+            card.appendChild(deadline);
             if (feed.tablet && task.status !== 'done') {
                 const button = textNode('button', task.status === 'new' ? 'Взять в работу' : 'Завершить', 'secondary-btn');
                 button.type = 'button';
@@ -98,7 +139,9 @@ window.WmsTaskBoard = {
             const pageSize = 200;
             const tasks = [];
             for (let offset = 0; view === feed; offset += pageSize) {
-                const page = await readRows(client.from(table).select(columns).in('status', ['new', 'in_progress'])
+                const query = client.from(table).select(columns).in('status', ['new', 'in_progress']);
+                if (!feed.tablet) query.eq('created_by', feed.userId);
+                const page = await readRows(query.order('deadline_at', { nullsFirst: false })
                     .order('created_at').order('id').range(offset, offset + pageSize - 1));
                 tasks.push(...page);
                 if (page.length < pageSize) break;
@@ -116,15 +159,15 @@ window.WmsTaskBoard = {
             feed.loading = true;
             const status = feed.tablet ? boardStatus : listStatus;
             try {
-                const rows = feed.tablet
-                    ? (await Promise.all([
-                        readOpenTasks(feed),
-                        readRows(client.from(table).select(columns).eq('status', 'done').order('updated_at', { ascending: false }).limit(30)),
-                    ])).flat()
-                    : await readRows(client.from(table).select(columns).eq('created_by', feed.userId)
-                        .order('created_at', { ascending: false }).limit(50));
+                const doneQuery = client.from(table).select(columns).eq('status', 'done');
+                if (!feed.tablet) doneQuery.eq('created_by', feed.userId);
+                const [active, done] = await Promise.all([
+                    readOpenTasks(feed),
+                    readRows(doneQuery.order('updated_at', { ascending: false }).limit(feed.tablet ? 30 : 50)),
+                ]);
                 if (view !== feed) return;
-                const tasks = Array.from(new Map(rows.map(task => [task.id, task])).values());
+                const tasks = Array.from(new Map([...active, ...done].map(task => [task.id, task])).values());
+                tasks.sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || deadlineOrder(a, b));
                 const signature = JSON.stringify(tasks);
                 if (signature !== feed.signature) {
                     if (feed.tablet) {
@@ -138,7 +181,7 @@ window.WmsTaskBoard = {
                     }
                     feed.signature = signature;
                 }
-                const message = feed.tablet ? 'Обновляется автоматически' : submitted ? 'Задача поставлена' : 'Мои последние задачи';
+                const message = feed.tablet ? 'Обновляется автоматически' : submitted ? 'Задача поставлена' : 'Мои задачи';
                 if (status.textContent !== message) status.textContent = message;
                 submitted = false;
             } catch {
@@ -211,8 +254,15 @@ window.WmsTaskBoard = {
                 titleInput.focus();
                 return;
             }
+            const deadline = new Date(deadlineInput.value + '+03:00');
+            if (!deadlineInput.value || !Number.isFinite(deadline.getTime())) {
+                formStatus.textContent = 'Укажите дату и время дедлайна.';
+                deadlineInput.focus();
+                return;
+            }
+            const deadlineAt = deadline.toISOString();
             const area = getArea() || '';
-            const fields = JSON.stringify([title, description, area]);
+            const fields = JSON.stringify([title, description, area, deadlineAt]);
             if (current.fields !== fields) {
                 current.requestId = crypto.randomUUID();
                 current.fields = fields;
@@ -223,6 +273,7 @@ window.WmsTaskBoard = {
             try {
                 const { data, error } = await client.rpc('wms_create_board_task', {
                     p_request_id: current.requestId, p_title: title, p_description: description, p_area: area,
+                    p_deadline_at: deadlineAt,
                 });
                 if (error || !data) throw error || new Error('Empty task response');
                 if (draft !== current) return;
@@ -241,9 +292,15 @@ window.WmsTaskBoard = {
             }
         });
 
-        document.addEventListener('visibilitychange', () => { void refresh(); });
+        document.addEventListener('visibilitychange', () => {
+            updateCountdowns();
+            void refresh();
+        });
         window.addEventListener('online', () => { void refresh(); });
-        window.setInterval(() => { void refresh(); }, 10000);
+        window.setInterval(() => {
+            updateCountdowns();
+            void refresh();
+        }, 10000);
         return { show, reset };
     },
 };

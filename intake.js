@@ -3674,9 +3674,6 @@
         getArea: () => state.area,
         openScreen: openProtectedScreen,
     });
-    document.getElementById('taskBoardSignOutBtn').addEventListener('click', () => {
-        if (window.confirm('Выйти из аккаунта на этом устройстве?')) void signOut({ scope: 'local' });
-    });
     if (tabletTaskBoard) {
         document.title = 'Доска задач WMS+';
         document.getElementById('authTitle').textContent = 'Вход на доску задач';

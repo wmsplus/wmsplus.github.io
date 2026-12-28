@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>WMS+ — Рабочие сервисы</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="task-board.css?v=1">
+<link rel="stylesheet" href="task-board.css?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1136,6 +1136,8 @@
         <input id="boardTaskTitle" class="field" maxlength="120" required>
         <label for="boardTaskDescription">Описание <small>необязательно</small></label>
         <textarea id="boardTaskDescription" class="field" rows="4" maxlength="1500"></textarea>
+        <label for="boardTaskDeadline">Дедлайн <small>по Москве</small></label>
+        <input id="boardTaskDeadline" class="field" type="datetime-local" required>
         <button id="submitBoardTaskBtn" class="primary-btn" type="submit">Отправить на доску</button>
         <p id="boardTaskFormStatus" class="msg" role="status"></p>
     </form>
@@ -1143,11 +1145,8 @@
 
 <section id="screenTaskBoard" class="screen task-board-screen">
     <header class="task-board-header">
-        <div>
-            <h1>Доска задач</h1>
-            <p id="taskBoardStatus" class="task-sync-status" role="status"></p>
-        </div>
-        <button id="taskBoardSignOutBtn" type="button" class="secondary-btn">Выйти</button>
+        <h1>Доска задач</h1>
+        <p id="taskBoardStatus" class="task-sync-status" role="status"></p>
     </header>
     <div class="task-board-columns">
         <section class="task-board-column" aria-labelledby="taskBoardNewTitle" data-task-column="new">
@@ -1657,7 +1656,7 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="task-board.js?v=1"></script>
-<script src="intake.js?v=20261228-task-board"></script>
+<script src="task-board.js?v=2"></script>
+<script src="intake.js?v=20261228-task-board-deadlines"></script>
 </body>
 </html>
