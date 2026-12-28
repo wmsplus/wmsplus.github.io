@@ -50,6 +50,9 @@
     const MOBILE_INVENTORY_ACCESS = 'mobile_inventory';
     const MOBILE_SEPARATIONS_ACCESS = 'mobile_separations';
     const MOBILE_OPRR_ACCESS = 'mobile_oprr';
+    const MOBILE_TASKS_ACCESS = 'mobile_tasks';
+    const MOBILE_TASK_BOARD_ACCESS = 'mobile_task_board';
+    const tabletTaskBoard = window.location.hash === '#task-board';
     const SEPARATION_WRITEOFF_THRESHOLD = 3000;
     const SEPARATION_WRITEOFF_WARNING = 'Рассматриваются списания от 3000 рублей.';
     const MOBILE_SCREEN_ACCESS = {
@@ -86,6 +89,9 @@
         screenOprrHours: MOBILE_OPRR_ACCESS,
         screenOprrHour: MOBILE_OPRR_ACCESS,
         screenOprrYard: MOBILE_OPRR_ACCESS,
+        screenTasks: MOBILE_TASKS_ACCESS,
+        screenTaskCompose: MOBILE_TASKS_ACCESS,
+        screenTaskBoard: MOBILE_TASK_BOARD_ACCESS,
     };
 
     const screens = Array.from(document.querySelectorAll('.screen'));
@@ -94,10 +100,12 @@
         screens.forEach((s) => s.classList.toggle('is-active', s.id === id));
         updateBottomNavigation(id);
         updateNotificationBell(id);
-        void refreshShiftCounter();
+        taskBoard.show(id, state.user?.authUid);
+        if (!tabletTaskBoard) void refreshShiftCounter();
     }
 
     function mobileTabForScreen(screenId) {
+        if (screenId === 'screenTasks' || screenId === 'screenTaskCompose') return 'tasks';
         if (screenId === 'screenViolations' || screenId === 'screenEmployeeViolations' || screenId === 'screenPinnedEmployees') return 'violations';
         if (screenId === 'screenProfile' || screenId === 'screenNotifications' || screenId === 'screenNotificationInbox' || screenId === 'screenPassword') return 'profile';
         if (screenId === 'screenArea' && state.pendingScreen === 'screenProfile') return 'profile';
@@ -110,11 +118,12 @@
         const loggedIn = Boolean(state && state.user);
         // Once a "Без ШК" name is confirmed, the worker must finish the
         // active fixation before leaving for another main section.
-        nav.hidden = !loggedIn || !hasMobileAppAccess() || screenId === 'screenAuth' || screenId === 'screenMobileAccessDenied' || screenId === 'screenInventory' || Boolean(state.noShkFixationLocked);
+        nav.hidden = tabletTaskBoard || !loggedIn || !hasMobileAppAccess() || screenId === 'screenAuth' || screenId === 'screenMobileAccessDenied' || screenId === 'screenInventory' || Boolean(state.noShkFixationLocked);
         if (nav.hidden) return;
         const activeTab = mobileTabForScreen(screenId);
         const visibleTabs = Array.from(nav.querySelectorAll('[data-mobile-tab]')).filter((button) => !button.hidden);
         const tabIndex = Math.max(0, visibleTabs.findIndex((button) => button.dataset.mobileTab === activeTab));
+        nav.style.setProperty('--tab-count', String(visibleTabs.length));
         nav.style.setProperty('--tab-index', String(tabIndex));
         nav.querySelectorAll('[data-mobile-tab]').forEach((button) => {
             const active = button.dataset.mobileTab === activeTab;
@@ -861,13 +870,16 @@
         state.fullName = mobileUser.fio;
         state.accesses = mobileUser.accesses;
         localStorage.setItem(LS_MOBILE_USER, JSON.stringify(mobileUser));
-        void refreshPushState();
-        void loadPinnedEmployees();
-        void loadNotifications();
+        if (!tabletTaskBoard) {
+            void refreshPushState();
+            void loadPinnedEmployees();
+            void loadNotifications();
+        }
     }
 
     function clearProfile() {
         devices.close();
+        taskBoard.reset();
         localStorage.removeItem(LS_MOBILE_USER);
         localStorage.removeItem(LS_AREA);
         // Remove the pre-auth identity cache too, so an older installation
@@ -897,7 +909,6 @@
         const passes = document.getElementById('openPassesBtn');
         const inventory = document.getElementById('openInventoryBtn');
         const separations = document.getElementById('openSeparationsBtn');
-        const tabbar = document.getElementById('mobileTabbar');
         const violationsTab = document.querySelector('[data-mobile-tab="violations"]');
         if (problemItem) problemItem.hidden = !hasMobileFeatureAccess(MOBILE_PROBLEM_ITEM_ACCESS);
         if (passes) passes.hidden = !hasMobileFeatureAccess(MOBILE_PASSES_ACCESS);
@@ -905,7 +916,7 @@
         if (separations) separations.hidden = !hasMobileFeatureAccess(MOBILE_SEPARATIONS_ACCESS);
         document.getElementById('openOprrBtn').hidden = !hasMobileFeatureAccess(MOBILE_OPRR_ACCESS);
         if (violationsTab) violationsTab.hidden = !hasMobileFeatureAccess(MOBILE_VIOLATIONS_ACCESS);
-        if (tabbar) tabbar.classList.toggle('has-violations', Boolean(violationsTab && !violationsTab.hidden));
+        document.querySelector('[data-mobile-tab="tasks"]').hidden = !hasMobileFeatureAccess(MOBILE_TASKS_ACCESS);
         const activeScreen = screens.find((screen) => screen.classList.contains('is-active'))?.id || 'screenHome';
         updateBottomNavigation(activeScreen);
     }
@@ -933,6 +944,10 @@
     async function showAuthenticatedStart() {
         if (!state.user) {
             showScreen('screenAuth');
+            return;
+        }
+        if (tabletTaskBoard) {
+            openProtectedScreen('screenTaskBoard');
             return;
         }
         if (!hasMobileAppAccess()) {
@@ -979,8 +994,8 @@
         }
     }
 
-    async function signOut() {
-        await supabaseClient.auth.signOut();
+    async function signOut(options) {
+        await supabaseClient.auth.signOut(options);
         clearProfile();
         document.getElementById('authPasswordInput').value = '';
         setAuthMessage('');
@@ -1056,10 +1071,16 @@
         } else if (!hasMobileAppAccess()) {
             showScreen('screenMobileAccessDenied');
         } else if (!screenAccessAllowed(state.pendingScreen)) {
+            if (state.pendingScreen === 'screenTaskBoard') {
+                showScreen('screenMobileAccessDenied');
+                return;
+            }
             // Deep links and stale browser history must not open a feature
             // after its mobile permission was revoked in SCUD.
             state.pendingScreen = 'screenHome';
             showScreen('screenHome');
+        } else if (state.pendingScreen === 'screenTaskBoard') {
+            showScreen('screenTaskBoard');
         } else if (!state.area) {
             showScreen('screenArea');
         } else {
@@ -1183,6 +1204,7 @@
             stopCloseQrScan();
             if (tab === 'home') openHome();
             else if (tab === 'violations') openProtectedScreen('screenViolations');
+            else if (tab === 'tasks') openProtectedScreen('screenTasks');
             else if (tab === 'profile') openProtectedScreen('screenProfile');
         });
     });
@@ -2579,7 +2601,9 @@
     document.getElementById('profileLogoutBtn').addEventListener('click', () => {
         if (window.confirm('Выйти из аккаунта на этом устройстве?')) void signOut();
     });
-    document.getElementById('mobileAccessDeniedSignOutBtn').addEventListener('click', () => { void signOut(); });
+    document.getElementById('mobileAccessDeniedSignOutBtn').addEventListener('click', () => {
+        void signOut(tabletTaskBoard ? { scope: 'local' } : undefined);
+    });
     document.getElementById('profileChangeAreaBtn').addEventListener('click', () => {
         state.pendingScreen = 'screenProfile';
         showScreen('screenArea');
@@ -3643,6 +3667,20 @@
             setAuthMessage('Сессия завершена. Войдите снова.', true);
             showScreen('screenAuth');
         }
+    }
+
+    const taskBoard = window.WmsTaskBoard.connect({
+        client: supabaseClient,
+        getArea: () => state.area,
+        openScreen: openProtectedScreen,
+    });
+    document.getElementById('taskBoardSignOutBtn').addEventListener('click', () => {
+        if (window.confirm('Выйти из аккаунта на этом устройстве?')) void signOut({ scope: 'local' });
+    });
+    if (tabletTaskBoard) {
+        document.title = 'Доска задач WMS+';
+        document.getElementById('authTitle').textContent = 'Вход на доску задач';
+        document.getElementById('mobileAccessDeniedText').textContent = 'Для входа нужны доступы «Мобильное приложение» и «Доска задач». Обратитесь к руководителю смены.';
     }
 
     supabaseClient.auth.onAuthStateChange((event) => {
