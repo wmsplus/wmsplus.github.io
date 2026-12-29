@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>WMS+ — Рабочие сервисы</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="task-board.css?v=4">
+<link rel="stylesheet" href="task-board.css?v=5">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1123,9 +1123,26 @@
     <div class="screen-card task-mobile-card">
         <h1>Задачи</h1>
         <button id="openTaskComposeBtn" class="primary-btn" type="button" hidden>Поставить задачу</button>
-        <button id="openTaskSchedulesBtn" class="secondary-btn" type="button" hidden>Редактировать смарт-задачи</button>
+        <button id="openTaskJournalBtn" class="secondary-btn" type="button">Журнал задач</button>
+        <button id="openTaskSchedulesBtn" class="secondary-btn" type="button" hidden>Расписание ежедневных задач</button>
         <p id="taskListStatus" class="task-sync-status" role="status"></p>
         <div id="myBoardTasks" class="task-list" aria-label="Мои задачи"></div>
+    </div>
+</section>
+
+<section id="screenTaskJournal" class="screen">
+    <button id="backFromTaskJournalBtn" class="back-btn" type="button" aria-label="К задачам">←</button>
+    <div class="screen-card task-mobile-card">
+        <h1>Журнал задач</h1>
+        <div id="taskJournalFilters" class="period-switch" role="group" aria-label="Какие задачи показать">
+            <button type="button" data-task-filter="all" class="is-active" aria-pressed="true">Все</button>
+            <button type="button" data-task-filter="done" aria-pressed="false">Выполненные</button>
+        </div>
+        <p id="taskJournalStatus" class="task-sync-status" role="status" hidden></p>
+        <div class="task-list" aria-label="Записи журнала задач">
+            <div id="taskJournalItems" class="task-journal-items"></div>
+            <button id="loadMoreTaskJournalBtn" class="secondary-btn" type="button" hidden>Показать ещё</button>
+        </div>
     </div>
 </section>
 
@@ -1162,7 +1179,7 @@
 <section id="screenTaskSchedules" class="screen">
     <button id="backFromTaskSchedulesBtn" class="back-btn" type="button" aria-label="К задачам">←</button>
     <div class="screen-card task-mobile-card">
-        <h1>Расписание смарт-задач</h1>
+        <h1>Расписание ежедневных задач</h1>
         <button id="addTaskScheduleBtn" class="primary-btn" type="button">Добавить расписание</button>
         <p id="taskSchedulesStatus" class="task-sync-status" role="status"></p>
         <div id="taskSchedulesList" class="task-list"></div>
@@ -1217,11 +1234,11 @@
     </header>
     <div class="task-board-columns">
         <section class="task-board-column" aria-labelledby="taskBoardManualTitle" data-task-column="manual">
-            <h2 id="taskBoardManualTitle">Задачи <span data-task-count></span></h2>
+            <h2 id="taskBoardManualTitle">Смарт-задачи <span data-task-count></span></h2>
             <div class="task-list" data-task-items></div>
         </section>
         <section class="task-board-column" aria-labelledby="taskBoardSmartTitle" data-task-column="smart">
-            <h2 id="taskBoardSmartTitle">Смарт-задачи <span data-task-count></span></h2>
+            <h2 id="taskBoardSmartTitle">Ежедневные задачи <span data-task-count></span></h2>
             <div class="task-list" data-task-items></div>
         </section>
     </div>
@@ -1719,8 +1736,8 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="task-board.js?v=4"></script>
+<script src="task-board.js?v=5"></script>
 <script src="task-board-schedules.js?v=1"></script>
-<script src="intake.js?v=20261229-task-board-schedules"></script>
+<script src="intake.js?v=20261229-task-board-journal"></script>
 </body>
 </html>

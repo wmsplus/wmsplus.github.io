@@ -90,6 +90,7 @@
         screenOprrHour: MOBILE_OPRR_ACCESS,
         screenOprrYard: MOBILE_OPRR_ACCESS,
         screenTasks: [MOBILE_TASKS_ACCESS, MOBILE_TASK_BOARD_ACCESS],
+        screenTaskJournal: [MOBILE_TASKS_ACCESS, MOBILE_TASK_BOARD_ACCESS],
         screenTaskCompose: MOBILE_TASKS_ACCESS,
         screenTaskSchedules: MOBILE_TASK_BOARD_ACCESS,
         screenTaskScheduleForm: MOBILE_TASK_BOARD_ACCESS,
@@ -108,7 +109,7 @@
     }
 
     function mobileTabForScreen(screenId) {
-        if (['screenTasks', 'screenTaskCompose', 'screenTaskSchedules', 'screenTaskScheduleForm'].includes(screenId)) return 'tasks';
+        if (['screenTasks', 'screenTaskJournal', 'screenTaskCompose', 'screenTaskSchedules', 'screenTaskScheduleForm'].includes(screenId)) return 'tasks';
         if (screenId === 'screenViolations' || screenId === 'screenEmployeeViolations' || screenId === 'screenPinnedEmployees') return 'violations';
         if (screenId === 'screenProfile' || screenId === 'screenNotifications' || screenId === 'screenNotificationInbox' || screenId === 'screenPassword') return 'profile';
         if (screenId === 'screenArea' && state.pendingScreen === 'screenProfile') return 'profile';
@@ -3679,6 +3680,7 @@
     const taskBoard = window.WmsTaskBoard.connect({
         client: supabaseClient,
         getArea: () => state.area,
+        canReadAllTasks: () => hasMobileFeatureAccess(MOBILE_TASK_BOARD_ACCESS),
         openScreen: openProtectedScreen,
     });
     const boardSchedules = window.WmsBoardSchedules.connect({ client: supabaseClient, openScreen: openProtectedScreen });

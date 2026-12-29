@@ -1,6 +1,6 @@
 // Shared task feed for the mobile author and the tablet board.
 window.WmsTaskBoard = {
-    connect({ client, getArea, openScreen }) {
+    connect({ client, getArea, canReadAllTasks, openScreen }) {
         const table = 'wms_board_tasks';
         const columns = 'id,author_name,title,description,created_at,deadline_at,available_at,priority,source';
         const priorities = { low: 'Низкий', medium: 'Средний', high: 'Высокий', blocker: 'Блокер' };
@@ -25,6 +25,10 @@ window.WmsTaskBoard = {
         const formStatus = element('boardTaskFormStatus');
         const list = element('myBoardTasks');
         const listStatus = element('taskListStatus');
+        const journalItems = element('taskJournalItems');
+        const journalStatus = element('taskJournalStatus');
+        const journalMore = element('loadMoreTaskJournalBtn');
+        const journalFilters = Array.from(document.querySelectorAll('[data-task-filter]'));
         const boardStatus = element('taskBoardStatus');
         const blockerStatus = element('taskBoardBlockerStatus');
         const clock = element('taskBoardClock');
@@ -35,6 +39,7 @@ window.WmsTaskBoard = {
         let channelSequence = 0;
         let draft = null;
         let submitted = false;
+        let journal = null;
 
         function textNode(tag, text, className) {
             const node = document.createElement(tag);
@@ -105,10 +110,21 @@ window.WmsTaskBoard = {
             card.appendChild(badge);
             card.appendChild(textNode('h4', task.title));
             if (task.description) card.appendChild(textNode('p', task.description, 'task-description'));
-            const meta = [feed.tablet ? task.author_name : '', dateFormat.format(new Date(task.created_at))]
+            const kind = task.source === 'smart' ? 'Ежедневная задача' : 'Смарт-задача';
+            const meta = [feed.journal ? kind : '', feed.tablet || feed.showAuthor ? task.author_name : '',
+                dateFormat.format(new Date(task.created_at))]
                 .filter(Boolean).join(' · ');
             card.appendChild(textNode('p', meta, 'task-meta'));
-            if (!feed.tablet && Date.parse(task.available_at) > Date.now()) {
+            const deferred = Date.parse(task.available_at) > Date.now();
+            if (feed.journal) {
+                let label = 'Открыта';
+                if (task.status === 'done') label = 'Выполнена ' + dateFormat.format(new Date(task.updated_at)) + ' МСК';
+                else if (deferred) label = 'Появится ' + dateFormat.format(new Date(task.available_at)) + ' МСК';
+                else if (task.status === 'in_progress') label = 'В работе';
+                const status = textNode('p', label, 'task-journal-status');
+                status.dataset.status = task.status;
+                card.appendChild(status);
+            } else if (!feed.tablet && deferred) {
                 const release = textNode('time', 'Появится ' + dateFormat.format(new Date(task.available_at)) + ' МСК', 'task-release');
                 release.dateTime = task.available_at;
                 card.appendChild(release);
@@ -117,10 +133,12 @@ window.WmsTaskBoard = {
             deadline.className = 'task-deadline';
             if (task.deadline_at) {
                 const date = new Date(task.deadline_at);
-                const countdown = textNode('strong', '', 'task-countdown');
-                countdown.dataset.taskDeadline = String(date.getTime());
-                updateCountdown(countdown, Date.now());
-                deadline.appendChild(countdown);
+                if (!feed.journal) {
+                    const countdown = textNode('strong', '', 'task-countdown');
+                    countdown.dataset.taskDeadline = String(date.getTime());
+                    updateCountdown(countdown, Date.now());
+                    deadline.appendChild(countdown);
+                }
                 const label = textNode('time', 'До ' + dateFormat.format(date) + ' МСК');
                 label.dateTime = task.deadline_at;
                 deadline.appendChild(label);
@@ -174,6 +192,62 @@ window.WmsTaskBoard = {
             const { data, error } = await query;
             if (error) throw error;
             return data || [];
+        }
+
+        function setJournalStatus(message) {
+            journalStatus.textContent = message;
+            journalStatus.hidden = !message;
+        }
+
+        function openJournal(userId, filter = 'all') {
+            journal = { userId, filter, cursor: null, loading: false, journal: true, showAuthor: canReadAllTasks() };
+            journalItems.replaceChildren();
+            journalMore.hidden = true;
+            for (const button of journalFilters) {
+                const selected = button.dataset.taskFilter === filter;
+                button.classList.toggle('is-active', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            }
+            void loadJournalPage();
+        }
+
+        async function loadJournalPage() {
+            const current = journal;
+            if (!current || current.loading) return;
+            const pageSize = 30;
+            current.loading = true;
+            journalMore.disabled = true;
+            setJournalStatus(current.cursor ? '' : 'Загружаем журнал…');
+            try {
+                const query = client.from(table).select(columns + ',status,updated_at');
+                if (!current.showAuthor) query.eq('created_by', current.userId);
+                if (current.filter === 'done') query.eq('status', 'done');
+                if (current.cursor) {
+                    const { updated_at: updated, id } = current.cursor;
+                    query.or('updated_at.lt.' + updated + ',and(updated_at.eq.' + updated + ',id.lt.' + id + ')');
+                }
+                const rows = await readRows(query.order('updated_at', { ascending: false })
+                    .order('id', { ascending: false }).limit(pageSize + 1));
+                if (journal !== current) return;
+                const page = rows.slice(0, pageSize);
+                if (!current.cursor && !page.length) {
+                    setJournalStatus(current.filter === 'done' ? 'Выполненных задач пока нет' : 'В журнале пока нет задач');
+                } else {
+                    journalItems.append(...page.map(task => renderTask(task, current)));
+                    setJournalStatus('');
+                }
+                if (page.length) current.cursor = page[page.length - 1];
+                journalMore.textContent = 'Показать ещё';
+                journalMore.hidden = rows.length <= pageSize;
+            } catch {
+                if (journal !== current) return;
+                setJournalStatus('Не удалось загрузить журнал.');
+                journalMore.textContent = 'Повторить';
+                journalMore.hidden = false;
+            } finally {
+                current.loading = false;
+                if (journal === current) journalMore.disabled = false;
+            }
         }
 
         async function readOpenTasks(feed) {
@@ -251,6 +325,10 @@ window.WmsTaskBoard = {
 
         function reset() {
             stopFeed();
+            journal = null;
+            journalItems.replaceChildren();
+            setJournalStatus('');
+            journalMore.hidden = true;
             draft = null;
             submitted = false;
             form.reset();
@@ -269,6 +347,12 @@ window.WmsTaskBoard = {
         }
 
         function show(screen, userId) {
+            if (screen === 'screenTaskJournal' && userId) {
+                stopFeed();
+                if (journal?.userId !== userId) openJournal(userId);
+                return;
+            }
+            journal = null;
             const tablet = screen === 'screenTaskBoard';
             if (!userId || (!tablet && screen !== 'screenTasks')) {
                 stopFeed();
@@ -292,6 +376,14 @@ window.WmsTaskBoard = {
             openScreen('screenTaskCompose');
         });
         element('backFromTaskComposeBtn').addEventListener('click', () => openScreen('screenTasks'));
+        element('openTaskJournalBtn').addEventListener('click', () => openScreen('screenTaskJournal'));
+        element('backFromTaskJournalBtn').addEventListener('click', () => openScreen('screenTasks'));
+        journalMore.addEventListener('click', () => { void loadJournalPage(); });
+        for (const button of journalFilters) {
+            button.addEventListener('click', () => {
+                if (journal && journal.filter !== button.dataset.taskFilter) openJournal(journal.userId, button.dataset.taskFilter);
+            });
+        }
         delayInput.addEventListener('change', updateDelayInput);
         form.addEventListener('submit', async event => {
             event.preventDefault();
