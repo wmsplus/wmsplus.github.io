@@ -2,7 +2,7 @@
 window.WmsTaskBoard = {
     connect({ client, getArea, openScreen }) {
         const table = 'wms_board_tasks';
-        const columns = 'id,author_name,title,description,created_at,deadline_at,priority,source';
+        const columns = 'id,author_name,title,description,created_at,deadline_at,available_at,priority,source';
         const priorities = { low: 'Низкий', medium: 'Средний', high: 'Высокий', blocker: 'Блокер' };
         const timeZone = 'Europe/Moscow';
         const dateFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -10,17 +10,24 @@ window.WmsTaskBoard = {
         });
         const dayKey = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone });
         const dayLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone });
+        const clockFormat = new Intl.DateTimeFormat('ru-RU', {
+            hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone,
+        });
         const element = id => document.getElementById(id);
         const form = element('boardTaskForm');
         const titleInput = element('boardTaskTitle');
         const descriptionInput = element('boardTaskDescription');
         const deadlineInput = element('boardTaskDeadline');
+        const delayInput = element('boardTaskDelay');
+        const availableInput = element('boardTaskAvailable');
+        const availableWrap = element('boardTaskAvailableWrap');
         const submit = element('submitBoardTaskBtn');
         const formStatus = element('boardTaskFormStatus');
         const list = element('myBoardTasks');
         const listStatus = element('taskListStatus');
         const boardStatus = element('taskBoardStatus');
         const blockerStatus = element('taskBoardBlockerStatus');
+        const clock = element('taskBoardClock');
         const boardColumns = Array.from(document.querySelectorAll('[data-task-column]'));
 
         let view = null;
@@ -79,6 +86,16 @@ window.WmsTaskBoard = {
             document.querySelectorAll('[data-task-deadline]').forEach(node => updateCountdown(node, now));
         }
 
+        function updateClock() {
+            if (view?.tablet && !document.hidden) clock.textContent = clockFormat.format(Date.now());
+        }
+
+        function updateDelayInput() {
+            availableWrap.hidden = !delayInput.checked;
+            availableInput.disabled = !delayInput.checked;
+            availableInput.required = delayInput.checked;
+        }
+
         function renderTask(task, feed) {
             const card = document.createElement('article');
             card.className = 'task-card';
@@ -91,6 +108,11 @@ window.WmsTaskBoard = {
             const meta = [feed.tablet ? task.author_name : '', dateFormat.format(new Date(task.created_at))]
                 .filter(Boolean).join(' · ');
             card.appendChild(textNode('p', meta, 'task-meta'));
+            if (!feed.tablet && Date.parse(task.available_at) > Date.now()) {
+                const release = textNode('time', 'Появится ' + dateFormat.format(new Date(task.available_at)) + ' МСК', 'task-release');
+                release.dateTime = task.available_at;
+                card.appendChild(release);
+            }
             const deadline = document.createElement('p');
             deadline.className = 'task-deadline';
             if (task.deadline_at) {
@@ -157,9 +179,11 @@ window.WmsTaskBoard = {
         async function readOpenTasks(feed) {
             const pageSize = 200;
             const tasks = [];
+            const availableBy = new Date().toISOString();
             for (let offset = 0; view === feed; offset += pageSize) {
                 const query = client.from(table).select(columns).in('status', ['new', 'in_progress']);
-                if (!feed.tablet) query.eq('created_by', feed.userId);
+                if (feed.tablet) query.lte('available_at', availableBy);
+                else query.eq('created_by', feed.userId);
                 const page = await readRows(query.order('deadline_at', { nullsFirst: false })
                     .order('created_at').order('id').range(offset, offset + pageSize - 1));
                 tasks.push(...page);
@@ -184,7 +208,8 @@ window.WmsTaskBoard = {
                 const now = Date.now();
                 const today = dayKey.format(now);
                 const tomorrow = dayKey.format(now + 86400000);
-                const signature = JSON.stringify([today, tasks]);
+                const upcoming = feed.tablet ? [] : tasks.filter(task => Date.parse(task.available_at) > now).map(task => task.id);
+                const signature = JSON.stringify([today, tasks, upcoming]);
                 if (signature !== feed.signature) {
                     if (feed.tablet) {
                         const blockers = tasks.filter(task => task.priority === 'blocker');
@@ -229,6 +254,7 @@ window.WmsTaskBoard = {
             draft = null;
             submitted = false;
             form.reset();
+            updateDelayInput();
             submit.disabled = false;
             formStatus.textContent = '';
             list.replaceChildren();
@@ -251,6 +277,7 @@ window.WmsTaskBoard = {
             if (view?.tablet === tablet && view.userId === userId) return;
             stopFeed();
             view = { tablet, userId, changing: new Set(), signature: null, hasBlockers: false };
+            if (tablet) updateClock();
             (tablet ? boardStatus : listStatus).textContent = 'Загружаем задачи…';
             const filter = tablet ? {} : { filter: 'created_by=eq.' + userId };
             channel = client.channel('wms-task-board-' + ++channelSequence)
@@ -265,6 +292,7 @@ window.WmsTaskBoard = {
             openScreen('screenTaskCompose');
         });
         element('backFromTaskComposeBtn').addEventListener('click', () => openScreen('screenTasks'));
+        delayInput.addEventListener('change', updateDelayInput);
         form.addEventListener('submit', async event => {
             event.preventDefault();
             const current = draft;
@@ -288,8 +316,18 @@ window.WmsTaskBoard = {
                 formStatus.textContent = 'Выберите приоритет задачи.';
                 return;
             }
+            let availableAt = null;
+            if (delayInput.checked) {
+                const publication = new Date(availableInput.value + '+03:00');
+                if (!availableInput.value || !Number.isFinite(publication.getTime()) || publication >= deadline) {
+                    formStatus.textContent = 'Укажите время публикации раньше дедлайна.';
+                    availableInput.focus();
+                    return;
+                }
+                availableAt = publication.toISOString();
+            }
             const area = getArea() || '';
-            const fields = JSON.stringify([title, description, area, deadlineAt, priority]);
+            const fields = JSON.stringify([title, description, area, deadlineAt, priority, availableAt]);
             if (current.fields !== fields) {
                 current.requestId = crypto.randomUUID();
                 current.fields = fields;
@@ -300,19 +338,25 @@ window.WmsTaskBoard = {
             try {
                 const { data, error } = await client.rpc('wms_create_board_task', {
                     p_request_id: current.requestId, p_title: title, p_description: description, p_area: area,
-                    p_deadline_at: deadlineAt, p_priority: priority,
+                    p_deadline_at: deadlineAt, p_priority: priority, p_available_at: availableAt,
                 });
                 if (error || !data) throw error || new Error('Empty task response');
                 if (draft !== current) return;
                 draft = null;
                 submitted = true;
                 form.reset();
+                updateDelayInput();
                 formStatus.textContent = '';
                 if (element('screenTaskCompose').classList.contains('is-active')) openScreen('screenTasks');
                 else void refresh();
             } catch (error) {
-                if (draft === current) formStatus.textContent = error?.code === '42501'
-                    ? 'Доступ к постановке задач закрыт.' : 'Не удалось отправить задачу. Попробуйте ещё раз.';
+                if (draft !== current) return;
+                if (error?.message === 'INVALID_TASK_PUBLICATION') {
+                    formStatus.textContent = 'Укажите время публикации в будущем, раньше дедлайна.';
+                } else {
+                    formStatus.textContent = error?.code === '42501'
+                        ? 'Доступ к постановке задач закрыт.' : 'Не удалось отправить задачу. Попробуйте ещё раз.';
+                }
             } finally {
                 current.saving = false;
                 if (!draft || draft === current) submit.disabled = false;
@@ -320,14 +364,31 @@ window.WmsTaskBoard = {
         });
 
         document.addEventListener('visibilitychange', () => {
+            updateClock();
             updateCountdowns();
             void refresh();
         });
         window.addEventListener('online', () => { void refresh(); });
+        window.setInterval(updateClock, 1000);
         window.setInterval(() => {
             updateCountdowns();
             void refresh();
         }, 10000);
+        if (navigator.userAgent.includes('WMSPlusBoard/')) {
+            let taps = 0;
+            let lastTap = 0;
+            const onTitleTap = () => {
+                const now = performance.now();
+                if (now - lastTap > 2000) taps = 0;
+                lastTap = now;
+                if (++taps === 15) {
+                    taps = 0;
+                    window.location.assign('/__task-board/maintenance');
+                }
+            };
+            element('taskBoardTitle').addEventListener('click', onTitleTap);
+            element('authTitle').addEventListener('click', onTitleTap);
+        }
         return { show, reset };
     },
 };

@@ -89,8 +89,10 @@
         screenOprrHours: MOBILE_OPRR_ACCESS,
         screenOprrHour: MOBILE_OPRR_ACCESS,
         screenOprrYard: MOBILE_OPRR_ACCESS,
-        screenTasks: MOBILE_TASKS_ACCESS,
+        screenTasks: [MOBILE_TASKS_ACCESS, MOBILE_TASK_BOARD_ACCESS],
         screenTaskCompose: MOBILE_TASKS_ACCESS,
+        screenTaskSchedules: MOBILE_TASK_BOARD_ACCESS,
+        screenTaskScheduleForm: MOBILE_TASK_BOARD_ACCESS,
         screenTaskBoard: MOBILE_TASK_BOARD_ACCESS,
     };
 
@@ -101,11 +103,12 @@
         updateBottomNavigation(id);
         updateNotificationBell(id);
         taskBoard.show(id, state.user?.authUid);
+        boardSchedules.show(id, state.user?.authUid);
         if (!tabletTaskBoard) void refreshShiftCounter();
     }
 
     function mobileTabForScreen(screenId) {
-        if (screenId === 'screenTasks' || screenId === 'screenTaskCompose') return 'tasks';
+        if (['screenTasks', 'screenTaskCompose', 'screenTaskSchedules', 'screenTaskScheduleForm'].includes(screenId)) return 'tasks';
         if (screenId === 'screenViolations' || screenId === 'screenEmployeeViolations' || screenId === 'screenPinnedEmployees') return 'violations';
         if (screenId === 'screenProfile' || screenId === 'screenNotifications' || screenId === 'screenNotificationInbox' || screenId === 'screenPassword') return 'profile';
         if (screenId === 'screenArea' && state.pendingScreen === 'screenProfile') return 'profile';
@@ -855,6 +858,7 @@
 
     function screenAccessAllowed(screenId) {
         const requiredAccess = MOBILE_SCREEN_ACCESS[screenId];
+        if (Array.isArray(requiredAccess)) return requiredAccess.some(hasMobileFeatureAccess);
         return !requiredAccess || hasMobileFeatureAccess(requiredAccess);
     }
 
@@ -880,6 +884,7 @@
     function clearProfile() {
         devices.close();
         taskBoard.reset();
+        boardSchedules.reset();
         localStorage.removeItem(LS_MOBILE_USER);
         localStorage.removeItem(LS_AREA);
         // Remove the pre-auth identity cache too, so an older installation
@@ -916,7 +921,9 @@
         if (separations) separations.hidden = !hasMobileFeatureAccess(MOBILE_SEPARATIONS_ACCESS);
         document.getElementById('openOprrBtn').hidden = !hasMobileFeatureAccess(MOBILE_OPRR_ACCESS);
         if (violationsTab) violationsTab.hidden = !hasMobileFeatureAccess(MOBILE_VIOLATIONS_ACCESS);
-        document.querySelector('[data-mobile-tab="tasks"]').hidden = !hasMobileFeatureAccess(MOBILE_TASKS_ACCESS);
+        document.querySelector('[data-mobile-tab="tasks"]').hidden = !screenAccessAllowed('screenTasks');
+        document.getElementById('openTaskComposeBtn').hidden = !hasMobileFeatureAccess(MOBILE_TASKS_ACCESS);
+        document.getElementById('openTaskSchedulesBtn').hidden = !hasMobileFeatureAccess(MOBILE_TASK_BOARD_ACCESS);
         const activeScreen = screens.find((screen) => screen.classList.contains('is-active'))?.id || 'screenHome';
         updateBottomNavigation(activeScreen);
     }
@@ -3674,6 +3681,7 @@
         getArea: () => state.area,
         openScreen: openProtectedScreen,
     });
+    const boardSchedules = window.WmsBoardSchedules.connect({ client: supabaseClient, openScreen: openProtectedScreen });
     if (tabletTaskBoard) {
         document.title = 'Доска задач WMS+';
         document.getElementById('authTitle').textContent = 'Вход на доску задач';

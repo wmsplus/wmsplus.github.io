@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>WMS+ — Рабочие сервисы</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="task-board.css?v=3">
+<link rel="stylesheet" href="task-board.css?v=4">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1122,7 +1122,8 @@
 <section id="screenTasks" class="screen">
     <div class="screen-card task-mobile-card">
         <h1>Задачи</h1>
-        <button id="openTaskComposeBtn" class="primary-btn" type="button">Поставить задачу</button>
+        <button id="openTaskComposeBtn" class="primary-btn" type="button" hidden>Поставить задачу</button>
+        <button id="openTaskSchedulesBtn" class="secondary-btn" type="button" hidden>Редактировать смарт-задачи</button>
         <p id="taskListStatus" class="task-sync-status" role="status"></p>
         <div id="myBoardTasks" class="task-list" aria-label="Мои задачи"></div>
     </div>
@@ -1138,6 +1139,11 @@
         <textarea id="boardTaskDescription" class="field" rows="4" maxlength="1500"></textarea>
         <label for="boardTaskDeadline">Дедлайн <small>по Москве</small></label>
         <input id="boardTaskDeadline" class="field" type="datetime-local" required>
+        <label class="task-toggle"><input id="boardTaskDelay" type="checkbox"> Отложить публикацию</label>
+        <div id="boardTaskAvailableWrap" hidden>
+            <label for="boardTaskAvailable">Показать на доске <small>по Москве</small></label>
+            <input id="boardTaskAvailable" class="field task-datetime" type="datetime-local" disabled>
+        </div>
         <fieldset class="task-priority-picker">
             <legend>Приоритет</legend>
             <div class="task-priority-options">
@@ -1153,9 +1159,59 @@
     </form>
 </section>
 
+<section id="screenTaskSchedules" class="screen">
+    <button id="backFromTaskSchedulesBtn" class="back-btn" type="button" aria-label="К задачам">←</button>
+    <div class="screen-card task-mobile-card">
+        <h1>Расписание смарт-задач</h1>
+        <button id="addTaskScheduleBtn" class="primary-btn" type="button">Добавить расписание</button>
+        <p id="taskSchedulesStatus" class="task-sync-status" role="status"></p>
+        <div id="taskSchedulesList" class="task-list"></div>
+    </div>
+</section>
+
+<section id="screenTaskScheduleForm" class="screen">
+    <button id="backFromTaskScheduleFormBtn" class="back-btn" type="button" aria-label="К расписанию">←</button>
+    <form id="taskScheduleForm" class="screen-card task-compose-card">
+        <h1 id="taskScheduleTitle">Новое расписание</h1>
+        <label for="taskScheduleName">Название</label>
+        <input id="taskScheduleName" name="title" class="field" maxlength="120" required>
+        <label for="taskScheduleDescription">Описание <small>необязательно</small></label>
+        <textarea id="taskScheduleDescription" name="description" class="field" rows="2" maxlength="1500"></textarea>
+        <label for="taskSchedulePriority">Приоритет</label>
+        <select id="taskSchedulePriority" name="priority" class="field" required>
+            <option value="low">Низкий</option>
+            <option value="medium" selected>Средний</option>
+            <option value="high">Высокий</option>
+            <option value="blocker">Блокер</option>
+        </select>
+        <fieldset class="task-priority-picker">
+            <legend>Дни недели</legend>
+            <div class="task-weekdays">
+                <label><input type="checkbox" name="weekday" value="1" aria-label="Понедельник"><span>Пн</span></label>
+                <label><input type="checkbox" name="weekday" value="2" aria-label="Вторник"><span>Вт</span></label>
+                <label><input type="checkbox" name="weekday" value="3" aria-label="Среда"><span>Ср</span></label>
+                <label><input type="checkbox" name="weekday" value="4" aria-label="Четверг"><span>Чт</span></label>
+                <label><input type="checkbox" name="weekday" value="5" aria-label="Пятница"><span>Пт</span></label>
+                <label><input type="checkbox" name="weekday" value="6" aria-label="Суббота"><span>Сб</span></label>
+                <label><input type="checkbox" name="weekday" value="7" aria-label="Воскресенье"><span>Вс</span></label>
+            </div>
+        </fieldset>
+        <label for="taskScheduleTime">Время публикации <small>по Москве</small></label>
+        <input id="taskScheduleTime" name="publishTime" class="field task-datetime" type="time" required>
+        <label for="taskScheduleDuration">Срок на выполнение <small>минут после публикации</small></label>
+        <input id="taskScheduleDuration" name="minutes" class="field" type="number" inputmode="numeric" min="1" max="10080" value="60" required>
+        <label class="task-toggle"><input name="enabled" type="checkbox" checked> Расписание включено</label>
+        <button id="saveTaskScheduleBtn" class="primary-btn" type="submit">Сохранить</button>
+        <p id="taskScheduleFormStatus" class="msg" role="status"></p>
+    </form>
+</section>
+
 <section id="screenTaskBoard" class="screen task-board-screen">
     <header class="task-board-header">
-        <h1>Доска задач</h1>
+        <div class="task-board-heading">
+            <h1 id="taskBoardTitle">Доска задач</h1>
+            <time id="taskBoardClock" aria-label="Текущее время по Москве"></time>
+        </div>
         <p id="taskBoardStatus" class="task-sync-status" role="status"></p>
         <p id="taskBoardBlockerStatus" class="task-blocker-banner" role="status" hidden></p>
     </header>
@@ -1663,7 +1719,8 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="task-board.js?v=3"></script>
-<script src="intake.js?v=20261228-task-board-deadlines"></script>
+<script src="task-board.js?v=4"></script>
+<script src="task-board-schedules.js?v=1"></script>
+<script src="intake.js?v=20261229-task-board-schedules"></script>
 </body>
 </html>
