@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>WMS+ — Рабочие сервисы</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="task-board.css?v=2">
+<link rel="stylesheet" href="task-board.css?v=3">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1138,6 +1138,16 @@
         <textarea id="boardTaskDescription" class="field" rows="4" maxlength="1500"></textarea>
         <label for="boardTaskDeadline">Дедлайн <small>по Москве</small></label>
         <input id="boardTaskDeadline" class="field" type="datetime-local" required>
+        <fieldset class="task-priority-picker">
+            <legend>Приоритет</legend>
+            <div class="task-priority-options">
+                <label><input type="radio" name="priority" value="low" required><span data-priority="low">Низкий</span></label>
+                <label><input type="radio" name="priority" value="medium"><span data-priority="medium">Средний</span></label>
+                <label><input type="radio" name="priority" value="high"><span data-priority="high">Высокий</span></label>
+                <label><input type="radio" name="priority" value="blocker"><span data-priority="blocker">Блокер</span></label>
+            </div>
+            <p class="task-blocker-help">Пока есть блокер, остальные задачи нельзя завершить.</p>
+        </fieldset>
         <button id="submitBoardTaskBtn" class="primary-btn" type="submit">Отправить на доску</button>
         <p id="boardTaskFormStatus" class="msg" role="status"></p>
     </form>
@@ -1147,18 +1157,15 @@
     <header class="task-board-header">
         <h1>Доска задач</h1>
         <p id="taskBoardStatus" class="task-sync-status" role="status"></p>
+        <p id="taskBoardBlockerStatus" class="task-blocker-banner" role="status" hidden></p>
     </header>
     <div class="task-board-columns">
-        <section class="task-board-column" aria-labelledby="taskBoardNewTitle" data-task-column="new">
-            <h2 id="taskBoardNewTitle">Новые <span data-task-count></span></h2>
+        <section class="task-board-column" aria-labelledby="taskBoardManualTitle" data-task-column="manual">
+            <h2 id="taskBoardManualTitle">Задачи <span data-task-count></span></h2>
             <div class="task-list" data-task-items></div>
         </section>
-        <section class="task-board-column" aria-labelledby="taskBoardWorkingTitle" data-task-column="in_progress">
-            <h2 id="taskBoardWorkingTitle">В работе <span data-task-count></span></h2>
-            <div class="task-list" data-task-items></div>
-        </section>
-        <section class="task-board-column" aria-labelledby="taskBoardDoneTitle" data-task-column="done">
-            <h2 id="taskBoardDoneTitle">Выполнены <span data-task-count></span></h2>
+        <section class="task-board-column" aria-labelledby="taskBoardSmartTitle" data-task-column="smart">
+            <h2 id="taskBoardSmartTitle">Смарт-задачи <span data-task-count></span></h2>
             <div class="task-list" data-task-items></div>
         </section>
     </div>
@@ -1656,7 +1663,7 @@
 <script src="print-tspl.js"></script>
 <script src="inventory-dates.js"></script>
 <script src="inventory-module.js"></script>
-<script src="task-board.js?v=2"></script>
+<script src="task-board.js?v=3"></script>
 <script src="intake.js?v=20261228-task-board-deadlines"></script>
 </body>
 </html>

@@ -2,12 +2,14 @@
 window.WmsTaskBoard = {
     connect({ client, getArea, openScreen }) {
         const table = 'wms_board_tasks';
-        const columns = 'id,author_name,area,title,description,status,created_at,deadline_at';
-        const labels = { new: 'Новая', in_progress: 'В работе', done: 'Выполнена' };
+        const columns = 'id,author_name,title,description,created_at,deadline_at,priority,source';
+        const priorities = { low: 'Низкий', medium: 'Средний', high: 'Высокий', blocker: 'Блокер' };
+        const timeZone = 'Europe/Moscow';
         const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-            timeZone: 'Europe/Moscow',
+            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone,
         });
+        const dayKey = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone });
+        const dayLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone });
         const element = id => document.getElementById(id);
         const form = element('boardTaskForm');
         const titleInput = element('boardTaskTitle');
@@ -18,10 +20,12 @@ window.WmsTaskBoard = {
         const list = element('myBoardTasks');
         const listStatus = element('taskListStatus');
         const boardStatus = element('taskBoardStatus');
+        const blockerStatus = element('taskBoardBlockerStatus');
         const boardColumns = Array.from(document.querySelectorAll('[data-task-column]'));
 
         let view = null;
         let channel = null;
+        let channelSequence = 0;
         let draft = null;
         let submitted = false;
 
@@ -32,11 +36,23 @@ window.WmsTaskBoard = {
             return node;
         }
 
-        function fillList(container, tasks, emptyText, feed) {
+        function fillList(container, tasks, emptyText, feed, today, tomorrow) {
             const scroll = container.scrollTop;
-            container.replaceChildren(...(tasks.length
-                ? tasks.map(task => renderTask(task, feed))
-                : [textNode('p', emptyText, 'task-empty')]));
+            const groups = new Map();
+            for (const task of tasks) {
+                const date = task.deadline_at ? new Date(task.deadline_at) : null;
+                const day = date ? dayKey.format(date) : '';
+                if (!groups.has(day)) {
+                    const relative = day === today ? 'Сегодня, ' : day === tomorrow ? 'Завтра, ' : '';
+                    const name = date ? relative + dayLabel.format(date) : 'Без дедлайна';
+                    const section = document.createElement('section');
+                    section.className = 'task-day';
+                    section.appendChild(textNode('h3', name, 'task-day-heading'));
+                    groups.set(day, section);
+                }
+                groups.get(day).appendChild(renderTask(task, feed));
+            }
+            container.replaceChildren(...(groups.size ? groups.values() : [textNode('p', emptyText, 'task-empty')]));
             container.scrollTop = scroll;
         }
 
@@ -54,7 +70,7 @@ window.WmsTaskBoard = {
             const text = (overdue ? '−' : '') + Math.floor(minutes / 60) + ' ч '
                 + String(minutes % 60).padStart(2, '0') + ' мин';
             if (node.textContent !== text) node.textContent = text;
-            node.dataset.overdue = String(overdue);
+            node.dataset.urgency = remaining < 30 * 60000 ? 'urgent' : remaining < 120 * 60000 ? 'soon' : 'normal';
         }
 
         function updateCountdowns() {
@@ -66,66 +82,69 @@ window.WmsTaskBoard = {
         function renderTask(task, feed) {
             const card = document.createElement('article');
             card.className = 'task-card';
-            if (!feed.tablet) {
-                const badge = textNode('span', labels[task.status], 'task-status');
-                badge.dataset.status = task.status;
-                card.appendChild(badge);
-            }
-            card.appendChild(textNode('h3', task.title));
+            card.dataset.priority = task.priority;
+            const badge = textNode('span', priorities[task.priority], 'task-priority');
+            badge.dataset.priority = task.priority;
+            card.appendChild(badge);
+            card.appendChild(textNode('h4', task.title));
             if (task.description) card.appendChild(textNode('p', task.description, 'task-description'));
-            const meta = [feed.tablet ? task.author_name : '', task.area, dateFormat.format(new Date(task.created_at))]
+            const meta = [feed.tablet ? task.author_name : '', dateFormat.format(new Date(task.created_at))]
                 .filter(Boolean).join(' · ');
             card.appendChild(textNode('p', meta, 'task-meta'));
             const deadline = document.createElement('p');
             deadline.className = 'task-deadline';
             if (task.deadline_at) {
                 const date = new Date(task.deadline_at);
-                if (task.status !== 'done') {
-                    const countdown = textNode('strong', '', 'task-countdown');
-                    countdown.dataset.taskDeadline = String(date.getTime());
-                    updateCountdown(countdown, Date.now());
-                    deadline.appendChild(countdown);
-                }
+                const countdown = textNode('strong', '', 'task-countdown');
+                countdown.dataset.taskDeadline = String(date.getTime());
+                updateCountdown(countdown, Date.now());
+                deadline.appendChild(countdown);
                 const label = textNode('time', 'До ' + dateFormat.format(date) + ' МСК');
                 label.dateTime = task.deadline_at;
                 deadline.appendChild(label);
-            } else {
-                deadline.textContent = 'Без дедлайна';
+                card.appendChild(deadline);
             }
-            card.appendChild(deadline);
-            if (feed.tablet && task.status !== 'done') {
-                const button = textNode('button', task.status === 'new' ? 'Взять в работу' : 'Завершить', 'secondary-btn');
+            if (feed.tablet) {
+                const blocked = task.priority !== 'blocker' && feed.hasBlockers;
+                const button = textNode('button', blocked ? 'Заблокировано' : 'Выполнить', 'secondary-btn');
                 button.type = 'button';
                 button.dataset.taskId = task.id;
-                button.disabled = feed.changing.has(task.id);
-                button.addEventListener('click', () => { void advanceTask(task, feed, button); });
+                button.disabled = blocked || feed.changing.has(task.id);
+                button.addEventListener('click', () => { void completeTask(task, feed, button); });
                 card.appendChild(button);
             }
             return card;
         }
 
-        async function advanceTask(task, feed, button) {
+        async function completeTask(task, feed, button) {
             if (view !== feed || feed.changing.has(task.id)) return;
             feed.changing.add(task.id);
             button.disabled = true;
+            let completed = false;
             try {
-                const { data: updated, error } = await client.rpc('wms_advance_board_task', {
-                    p_task_id: task.id, p_current_status: task.status,
-                });
+                const { data, error } = await client.rpc('wms_complete_board_task', { p_task_id: task.id });
                 if (error) throw error;
+                completed = Boolean(data);
                 if (view !== feed) return;
                 await refresh();
-                if (view === feed && !updated) boardStatus.textContent = 'Статус уже изменился на другом устройстве.';
+                if (view === feed && !completed) boardStatus.textContent = 'Задача уже закрыта на другом устройстве.';
             } catch (error) {
-                if (view === feed) boardStatus.textContent = error?.code === '42501'
-                    ? 'Доступ к смене статусов закрыт.' : 'Не удалось сохранить статус. Попробуйте ещё раз.';
+                if (view !== feed) return;
+                if (error?.message === 'BOARD_BLOCKED') {
+                    await refresh();
+                    if (view === feed) boardStatus.textContent = 'Сначала выполните блокирующие задачи.';
+                } else {
+                    boardStatus.textContent = error?.code === '42501'
+                        ? 'Доступ к завершению задач закрыт.' : 'Не удалось завершить задачу. Попробуйте ещё раз.';
+                }
             } finally {
                 feed.changing.delete(task.id);
+                const disabled = completed || (task.priority !== 'blocker' && feed.hasBlockers);
                 if (view === feed) {
                     const replacement = document.querySelector(`[data-task-id="${task.id}"]`);
-                    if (replacement) replacement.disabled = false;
+                    if (replacement) replacement.disabled = disabled;
                 }
-                button.disabled = false;
+                button.disabled = disabled;
             }
         }
 
@@ -159,25 +178,27 @@ window.WmsTaskBoard = {
             feed.loading = true;
             const status = feed.tablet ? boardStatus : listStatus;
             try {
-                const doneQuery = client.from(table).select(columns).eq('status', 'done');
-                if (!feed.tablet) doneQuery.eq('created_by', feed.userId);
-                const [active, done] = await Promise.all([
-                    readOpenTasks(feed),
-                    readRows(doneQuery.order('updated_at', { ascending: false }).limit(feed.tablet ? 30 : 50)),
-                ]);
+                const active = await readOpenTasks(feed);
                 if (view !== feed) return;
-                const tasks = Array.from(new Map([...active, ...done].map(task => [task.id, task])).values());
-                tasks.sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || deadlineOrder(a, b));
-                const signature = JSON.stringify(tasks);
+                const tasks = Array.from(new Map(active.map(task => [task.id, task])).values()).sort(deadlineOrder);
+                const now = Date.now();
+                const today = dayKey.format(now);
+                const tomorrow = dayKey.format(now + 86400000);
+                const signature = JSON.stringify([today, tasks]);
                 if (signature !== feed.signature) {
                     if (feed.tablet) {
+                        const blockers = tasks.filter(task => task.priority === 'blocker');
+                        feed.hasBlockers = blockers.length > 0;
+                        blockerStatus.hidden = !feed.hasBlockers;
+                        blockerStatus.textContent = feed.hasBlockers
+                            ? 'Сначала выполните блокирующие задачи: ' + blockers.length : '';
                         boardColumns.forEach(column => {
-                            const items = tasks.filter(task => task.status === column.dataset.taskColumn);
+                            const items = tasks.filter(task => task.source === column.dataset.taskColumn);
                             column.querySelector('[data-task-count]').textContent = String(items.length);
-                            fillList(column.querySelector('[data-task-items]'), items, 'Задач пока нет', feed);
+                            fillList(column.querySelector('[data-task-items]'), items, 'Задач пока нет', feed, today, tomorrow);
                         });
                     } else {
-                        fillList(list, tasks, 'Вы пока не поставили ни одной задачи', feed);
+                        fillList(list, tasks, 'Нет активных задач', feed, today, tomorrow);
                     }
                     feed.signature = signature;
                 }
@@ -213,6 +234,8 @@ window.WmsTaskBoard = {
             list.replaceChildren();
             listStatus.textContent = '';
             boardStatus.textContent = '';
+            blockerStatus.hidden = true;
+            blockerStatus.textContent = '';
             boardColumns.forEach(column => {
                 column.querySelector('[data-task-count]').textContent = '';
                 column.querySelector('[data-task-items]').replaceChildren();
@@ -227,13 +250,12 @@ window.WmsTaskBoard = {
             }
             if (view?.tablet === tablet && view.userId === userId) return;
             stopFeed();
-            view = { tablet, userId, changing: new Set(), signature: null };
+            view = { tablet, userId, changing: new Set(), signature: null, hasBlockers: false };
             (tablet ? boardStatus : listStatus).textContent = 'Загружаем задачи…';
-            if (tablet) {
-                channel = client.channel('wms-task-board')
-                    .on('postgres_changes', { event: '*', schema: 'public', table }, () => { void refresh(); })
-                    .subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
-            }
+            const filter = tablet ? {} : { filter: 'created_by=eq.' + userId };
+            channel = client.channel('wms-task-board-' + ++channelSequence)
+                .on('postgres_changes', { event: '*', schema: 'public', table, ...filter }, () => { void refresh(); })
+                .subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
             void refresh();
         }
 
@@ -261,8 +283,13 @@ window.WmsTaskBoard = {
                 return;
             }
             const deadlineAt = deadline.toISOString();
+            const priority = form.elements.priority.value;
+            if (!priority) {
+                formStatus.textContent = 'Выберите приоритет задачи.';
+                return;
+            }
             const area = getArea() || '';
-            const fields = JSON.stringify([title, description, area, deadlineAt]);
+            const fields = JSON.stringify([title, description, area, deadlineAt, priority]);
             if (current.fields !== fields) {
                 current.requestId = crypto.randomUUID();
                 current.fields = fields;
@@ -273,7 +300,7 @@ window.WmsTaskBoard = {
             try {
                 const { data, error } = await client.rpc('wms_create_board_task', {
                     p_request_id: current.requestId, p_title: title, p_description: description, p_area: area,
-                    p_deadline_at: deadlineAt,
+                    p_deadline_at: deadlineAt, p_priority: priority,
                 });
                 if (error || !data) throw error || new Error('Empty task response');
                 if (draft !== current) return;
